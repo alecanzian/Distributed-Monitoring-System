@@ -1,3 +1,4 @@
+import { canonicalPercentages, parseExposition } from "../core/exporter.js";
 import { RefusedError } from "../core/retry.js";
 import type { AgentConfig, Sample } from "../core/types.js";
 
@@ -29,6 +30,21 @@ export function buildSamples(machineId: string, site: string, ts: number, values
   }));
 }
 
+/** Read one scrape of a node_exporter and turn it into samples for this machine. */
+export async function scrapeNodeExporter(url: string, machineId: string, site: string): Promise<Sample[]> {
+  const res = await fetch(`${url}/metrics`);
+  if (!res.ok) throw new Error(`node_exporter answered ${res.status}`);
+  const readings = canonicalPercentages(parseExposition(await res.text()));
+  const ts = Date.now();
+  return Object.entries(readings).map(([metric, value]) => ({
+    machineId,
+    site,
+    metric,
+    value: Math.round(value * 100) / 100,
+    ts,
+  }));
+}
+
 /** Enroll one agent through its local aggregator. Returns its configuration and credential. */
 export async function enrollAgent(aggregatorUrl: string, token: string): Promise<AgentConfig> {
   const res = await fetch(`${aggregatorUrl}/enroll/agent`, {
@@ -42,16 +58,27 @@ export async function enrollAgent(aggregatorUrl: string, token: string): Promise
 }
 
 /**
- * Simulated agent for one machine: every interval it produces its metrics and posts
- * them to its aggregator with its credential. Stands in for real machines in this version.
+ * Agent for one machine: every interval it reads its values (simulated, or from a node_exporter)
+ * and posts them to its aggregator with its credential.
  */
 export function startAgent(opts: { aggregatorUrl: string; config: AgentConfig }): () => void {
   const { aggregatorUrl, config } = opts;
   let values = Array.from({ length: METRIC_COUNT }, () => 50);
 
   const timer = setInterval(async () => {
-    values = nextValues(values);
-    const samples = buildSamples(config.machineId, config.site, Date.now(), values);
+    let samples: Sample[];
+    try {
+      if (config.source?.kind === "node_exporter") {
+        samples = await scrapeNodeExporter(config.source.url, config.machineId, config.site);
+      } else {
+        values = nextValues(values);
+        samples = buildSamples(config.machineId, config.site, Date.now(), values);
+      }
+    } catch (err) {
+      console.error(`agent ${config.machineId}: source unreadable:`, (err as Error).message);
+      return;
+    }
+    if (samples.length === 0) return;
     try {
       const res = await fetch(`${aggregatorUrl}/samples`, {
         method: "POST",

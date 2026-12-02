@@ -71,3 +71,8 @@ npm run test:fault
 ## License
 
 See `LICENSE`.
+
+## Real host data (optional)
+
+Agents can read real CPU, memory, swap and root-disk usage from a node_exporter instead of simulated values.
+See [docs/real-data.md](docs/real-data.md).

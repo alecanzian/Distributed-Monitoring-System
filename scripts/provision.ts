@@ -1,13 +1,16 @@
 import { mkdirSync, writeFileSync } from "node:fs";
 import { dirname } from "node:path";
+import type { AgentSource } from "../src/core/types.js";
 
 /**
  * Create a site and its machines on the central side, and write the site's env file.
  *
- *   ADMIN_KEY=... npm run provision -- <central-admin-url> <site> <machine>... [--out FILE] [--collector-url URL] [--interval-ms N]
+ *   ADMIN_KEY=... npm run provision -- <central-admin-url> <site> <machine>... [--out FILE] [--collector-url URL]
+ *       [--interval-ms N] [--source simulated|node_exporter] [--exporter-url URL[,URL...]]
  *
  * <central-admin-url> is where this script reaches the collector.
  * --collector-url is the address the site's aggregator uses (defaults to the same URL).
+ * --source node_exporter needs --exporter-url: one URL per machine, in the same order as the machines.
  */
 const args = process.argv.slice(2);
 
@@ -19,16 +22,39 @@ function option(name: string, fallback?: string): string | undefined {
   return value;
 }
 
+function fail(message: string): never {
+  console.error(message);
+  console.error(
+    "usage: ADMIN_KEY=... npm run provision -- <central-admin-url> <site> <machine>... [--out FILE] [--source simulated|node_exporter] [--exporter-url URL[,URL...]]",
+  );
+  process.exit(1);
+}
+
 const out = option("--out", "deploy/site/site.env") as string;
 const intervalMs = Number(option("--interval-ms", "10000"));
 const collectorOption = option("--collector-url");
+const sourceKind = option("--source", "simulated") as string;
+const exporterOption = option("--exporter-url");
 
 const [centralUrl, site, ...machines] = args;
 const adminKey = process.env.ADMIN_KEY;
 
-if (!centralUrl || !site || machines.length === 0 || !adminKey) {
-  console.error("usage: ADMIN_KEY=... npm run provision -- <central-admin-url> <site> <machine>... [--out FILE]");
-  process.exit(1);
+if (!centralUrl || !site || machines.length === 0 || !adminKey) fail("missing arguments or ADMIN_KEY");
+if (sourceKind !== "simulated" && sourceKind !== "node_exporter") fail(`unknown --source ${sourceKind}`);
+
+const exporterUrls = exporterOption ? exporterOption.split(",").map((u) => u.trim()) : [];
+if (sourceKind === "node_exporter") {
+  if (exporterUrls.length !== machines.length) {
+    fail(`--source node_exporter needs ${machines.length} --exporter-url value(s), one per machine, comma-separated`);
+  }
+} else if (exporterUrls.length > 0) {
+  fail("--exporter-url only applies with --source node_exporter");
+}
+
+function sourceFor(index: number): AgentSource {
+  return sourceKind === "node_exporter"
+    ? { kind: "node_exporter", url: exporterUrls[index] }
+    : { kind: "simulated" };
 }
 
 async function admin(path: string, body: unknown): Promise<Record<string, unknown>> {
@@ -44,8 +70,8 @@ async function admin(path: string, body: unknown): Promise<Record<string, unknow
 
 const siteIssued = await admin("/admin/sites", { name: site });
 const agentTokens: string[] = [];
-for (const machineId of machines) {
-  const issued = await admin(`/admin/sites/${site}/agents`, { machineId, intervalMs });
+for (const [index, machineId] of machines.entries()) {
+  const issued = await admin(`/admin/sites/${site}/agents`, { machineId, intervalMs, source: sourceFor(index) });
   agentTokens.push(String(issued.token));
 }
 
@@ -60,4 +86,4 @@ const lines = [
 ];
 mkdirSync(dirname(out), { recursive: true });
 writeFileSync(out, lines.join("\n"), { mode: 0o600 });
-console.log(`site ${site} with ${machines.length} machine(s) written to ${out}`);
+console.log(`site ${site} with ${machines.length} machine(s) (${sourceKind}) written to ${out}`);

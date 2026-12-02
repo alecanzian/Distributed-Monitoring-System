@@ -1,6 +1,6 @@
 import { readJsonFile, writeJsonFile } from "./json-file.js";
 import { hashSecret, newSecret } from "./secrets.js";
-import type { AgentConfig } from "./types.js";
+import type { AgentConfig, AgentSource } from "./types.js";
 
 /** Enrollment tokens are valid for this long after they are issued (24 h). */
 export const TOKEN_TTL_MS = 24 * 60 * 60 * 1000;
@@ -19,6 +19,7 @@ interface AgentRecord extends Enrollable {
   site: string;
   machineId: string;
   intervalMs: number;
+  source: AgentSource;
 }
 
 interface RegistryFile {
@@ -46,6 +47,13 @@ function assertName(value: string, what: string): void {
   }
 }
 
+function assertSource(source: unknown): asserts source is AgentSource {
+  const s = source as AgentSource | null;
+  if (typeof s === "object" && s !== null && s.kind === "simulated") return;
+  if (typeof s === "object" && s !== null && s.kind === "node_exporter" && /^https?:\/\/\S+$/.test(s.url)) return;
+  throw new Error('source must be {"kind":"simulated"} or {"kind":"node_exporter","url":"http(s)://..."}');
+}
+
 /**
  * Central registry of sites and machines. Tokens are single-use and expire;
  * credentials are issued when a token is used. Only hashes are stored.
@@ -70,12 +78,18 @@ export class Registry {
     return { token: issued.token, expiresAt: issued.expiresAt };
   }
 
-  createAgent(site: string, machineId: string, intervalMs: number): IssuedToken & { agentId: string } {
+  createAgent(
+    site: string,
+    machineId: string,
+    intervalMs: number,
+    source: AgentSource = { kind: "simulated" },
+  ): IssuedToken & { agentId: string } {
     assertName(machineId, "machine");
     if (!this.data.sites[site]) throw new Error(`unknown site ${site}`);
     if (!Number.isInteger(intervalMs) || intervalMs < 1000) {
       throw new Error("intervalMs must be an integer of at least 1000");
     }
+    assertSource(source);
     const key = agentKey(site, machineId);
     if (this.data.agents[key]) throw new Error(`machine ${machineId} already exists in ${site}`);
     const issued = this.issue();
@@ -83,6 +97,7 @@ export class Registry {
       site,
       machineId,
       intervalMs,
+      source,
       tokenHash: issued.hash,
       tokenExpiresAt: issued.expiresAt,
     };
@@ -110,7 +125,13 @@ export class Registry {
       if (record.tokenHash === hash && this.live(record.tokenExpiresAt)) {
         const credential = this.consume(record);
         this.save();
-        return { site: record.site, machineId: record.machineId, intervalMs: record.intervalMs, credential };
+        return {
+          site: record.site,
+          machineId: record.machineId,
+          intervalMs: record.intervalMs,
+          credential,
+          source: record.source,
+        };
       }
     }
     return null;

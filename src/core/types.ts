@@ -21,10 +21,14 @@ export interface MachineState {
   latest: Record<string, number>;
 }
 
-/** What an agent receives when it enrolls: its place in the system and its credential. */
+/** Where an agent gets its values: generated (simulated) or read from a Prometheus node_exporter. */
+export type AgentSource = { kind: "simulated" } | { kind: "node_exporter"; url: string };
+
+/** What an agent receives when it enrolls: its place in the system, its credential and its source. */
 export interface AgentConfig {
   site: string;
   machineId: string;
   intervalMs: number;
   credential: string;
+  source?: AgentSource;
 }

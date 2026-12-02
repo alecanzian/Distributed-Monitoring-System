@@ -2,7 +2,7 @@ import http from "node:http";
 import type { SampleStore } from "../core/store.js";
 import type { Registry } from "../core/registry.js";
 import { sameSecret } from "../core/secrets.js";
-import type { Sample } from "../core/types.js";
+import type { AgentSource, Sample } from "../core/types.js";
 import { readBody, sendJson } from "./http-util.js";
 
 export interface CollectorOptions {
@@ -73,7 +73,7 @@ export function createCollector(store: SampleStore, options: CollectorOptions): 
         return sendJson(res, 400, { error: "machineId must be a string and intervalMs a number" });
       }
       try {
-        const issued = registry.createAgent(decodeURIComponent(agentRoute[1]), body.machineId, body.intervalMs);
+        const issued = registry.createAgent(decodeURIComponent(agentRoute[1]), body.machineId, body.intervalMs, (body.source ?? { kind: "simulated" }) as AgentSource);
         return sendJson(res, 201, issued);
       } catch (err) {
         return sendJson(res, 400, { error: message(err) });

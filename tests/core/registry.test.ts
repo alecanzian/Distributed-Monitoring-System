@@ -79,3 +79,23 @@ describe("Registry", () => {
     expect(second.siteForCredential(enrolled.credential)).toBe("site-a");
   });
 });
+
+describe("agent sources", () => {
+  it("defaults to simulated and keeps a node_exporter URL on the agent config", () => {
+    const registry = new Registry(() => 0);
+    registry.createSite("site-a");
+    const simulated = registry.createAgent("site-a", "machine-01", 1000);
+    const real = registry.createAgent("site-a", "machine-02", 1000, { kind: "node_exporter", url: "http://10.0.0.5:9100" });
+    expect(registry.enrollAgent(simulated.token)?.source).toEqual({ kind: "simulated" });
+    expect(registry.enrollAgent(real.token)?.source).toEqual({ kind: "node_exporter", url: "http://10.0.0.5:9100" });
+  });
+
+  it("refuses a malformed source", () => {
+    const registry = new Registry(() => 0);
+    registry.createSite("site-a");
+    expect(() => registry.createAgent("site-a", "machine-01", 1000, { kind: "node_exporter", url: "ftp://x" } as never)).toThrow(
+      /source must be/,
+    );
+    expect(() => registry.createAgent("site-a", "machine-01", 1000, { kind: "other" } as never)).toThrow(/source must be/);
+  });
+});

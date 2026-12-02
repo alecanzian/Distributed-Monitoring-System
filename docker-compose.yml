@@ -1,10 +1,14 @@
 # Dev stack on one host, Docker only. Nothing else needs to be installed.
 #   1. Central side and UI:
 #        docker compose up --build -d collector api
-#   2. Provision the dev site (writes .dev.env into this folder):
+#   2. Provision the simulated dev site (writes .dev.env into this folder):
 #        docker compose --profile tools run --rm --user "$(id -u):$(id -g)" provision http://collector:3001 site-a machine-01 machine-02 machine-03 machine-04 machine-05 --out /work/.dev.env --collector-url http://collector:3001
-#   3. Start the site:
+#   3. Start the simulated site:
 #        docker compose up -d aggregator agents
+#   4. Optional, real host data: provision the lab site against this host's node_exporter (see docs/real-data.md):
+#        docker compose up -d node-exporter
+#        docker compose --profile tools run --rm --user "$(id -u):$(id -g)" provision http://collector:3001 lab lab-host --source node_exporter --exporter-url http://host.docker.internal:9100 --out /work/.lab.env --collector-url http://collector:3001
+#        docker compose up -d aggregator-lab agent-lab
 # Then open http://localhost:3000.
 # See docs/enrollment.md. Use the same admin key everywhere: ADMIN_KEY defaults to dev-admin-key.
 services:
@@ -43,6 +47,48 @@ services:
     environment:
       AGGREGATOR_URL: "http://aggregator:3002"
       STATE_DIR: /app/data/agents
+
+  # The lab site: one real machine (this host) read through its node_exporter.
+  # The exporter shares the host's network and reads the host's root filesystem, read-only.
+  node-exporter:
+    image: quay.io/prometheus/node-exporter:v1.8.2
+    command:
+      - "--path.rootfs=/host"
+    network_mode: host
+    pid: host
+    restart: unless-stopped
+    volumes:
+      - "/:/host:ro,rslave"
+
+  aggregator-lab:
+    build: .
+    command: ["npm", "run", "start:aggregator"]
+    depends_on:
+      - collector
+    env_file:
+      - path: .lab.env
+        required: false
+    environment:
+      PORT: "3002"
+      STATE_FILE: /app/data/aggregator.json
+    volumes:
+      - ./data/lab-aggregator:/app/data
+
+  agent-lab:
+    build: .
+    command: ["npm", "run", "start:agents"]
+    depends_on:
+      - aggregator-lab
+    env_file:
+      - path: .lab.env
+        required: false
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
+    environment:
+      AGGREGATOR_URL: "http://aggregator-lab:3002"
+      STATE_DIR: /app/data/agents
+    volumes:
+      - ./data/lab-agents:/app/data/agents
 
   api:
     build: .

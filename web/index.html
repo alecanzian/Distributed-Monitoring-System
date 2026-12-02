@@ -60,14 +60,18 @@
   <script>
     const machinesEl = document.getElementById("machines");
     const detailEl = document.getElementById("detail");
-    const METRIC = "metric_00";
+    const machineByName = {};
     let selected = null;
+    let selectedMetric = null;
 
     function render(machines) {
       machinesEl.innerHTML = "";
       // Group the machines by site, one section per site, in alphabetical order.
       const bySite = {};
-      for (const m of machines) (bySite[m.site] = bySite[m.site] || []).push(m);
+      for (const m of machines) {
+        machineByName[m.machineId] = m;
+        (bySite[m.site] = bySite[m.site] || []).push(m);
+      }
       for (const site of Object.keys(bySite).sort()) {
         const list = bySite[site];
         const okCount = list.filter((m) => m.status === "ok").length;
@@ -88,7 +92,7 @@
           const status = document.createElement("small");
           status.textContent = m.site + " · " + m.status;
           card.append(name, status);
-          card.onclick = () => { selected = m.machineId; showHistory(m.machineId); };
+          card.onclick = () => { selected = m.machineId; selectedMetric = null; showHistory(m.machineId); };
           cards.appendChild(card);
         }
         section.appendChild(cards);
@@ -96,11 +100,33 @@
       }
     }
 
+    // Metrics the machine reports, from its latest snapshot. Real machines have a few, simulated ones have many.
+    function metricsOf(machineId) {
+      const m = machineByName[machineId];
+      return m && m.latest ? Object.keys(m.latest).sort() : [];
+    }
+
     async function showHistory(machineId) {
-      const res = await fetch("/api/history?machineId=" + encodeURIComponent(machineId) + "&metric=" + METRIC);
+      const available = metricsOf(machineId);
+      if (!available.includes(selectedMetric)) selectedMetric = available[0] || null;
+      if (!selectedMetric) { detailEl.innerHTML = "<h2>" + machineId + "</h2><p>No metrics yet.</p>"; return; }
+      const metric = selectedMetric;
+
+      const res = await fetch("/api/history?machineId=" + encodeURIComponent(machineId) + "&metric=" + encodeURIComponent(metric));
       const points = await res.json();
-      detailEl.innerHTML = "<h2>" + machineId + " · " + METRIC + " (last 6 h)</h2>";
-      if (points.length < 2) { detailEl.innerHTML += "<p>Not enough data yet.</p>"; return; }
+      detailEl.innerHTML = "<h2>" + machineId + " · " + metric + " (last 6 h)</h2>";
+      const picker = document.createElement("select");
+      picker.setAttribute("aria-label", "metric");
+      for (const name of available) {
+        const option = document.createElement("option");
+        option.value = name;
+        option.textContent = name;
+        option.selected = name === metric;
+        picker.appendChild(option);
+      }
+      picker.onchange = () => { selectedMetric = picker.value; showHistory(machineId); };
+      detailEl.querySelector("h2").after(picker);
+      if (points.length < 2) { detailEl.insertAdjacentHTML("beforeend", "<p>Not enough data yet.</p>"); return; }
 
       // Chart area inside the SVG, leaving room for axis labels.
       const W = 800, H = 260, left = 50, right = 20, top = 15, bottom = 40;
@@ -138,7 +164,7 @@
       svg += '</svg>';
 
       const last = points[points.length - 1].value.toFixed(2);
-      detailEl.innerHTML += svg + '<p>Latest value: <strong>' + last + '</strong> · ' + points.length + ' points</p>';
+      detailEl.insertAdjacentHTML("beforeend", svg + '<p>Latest value: <strong>' + last + '</strong> · ' + points.length + ' points</p>');
     }
 
     async function loadSnapshot() {
