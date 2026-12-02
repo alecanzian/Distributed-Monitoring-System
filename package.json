@@ -12,7 +12,8 @@
     "start:collector": "tsx src/bin/collector.ts",
     "start:aggregator": "tsx src/bin/aggregator.ts",
     "start:agents": "tsx src/bin/agents.ts",
-    "start:api": "tsx src/bin/api.ts"
+    "start:api": "tsx src/bin/api.ts",
+    "provision": "tsx scripts/provision.ts"
   },
   "devDependencies": {
     "@types/node": "^22.20.5",

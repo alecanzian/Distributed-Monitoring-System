@@ -20,3 +20,11 @@ export interface MachineState {
   lastSeen: number;
   latest: Record<string, number>;
 }
+
+/** What an agent receives when it enrolls: its place in the system and its credential. */
+export interface AgentConfig {
+  site: string;
+  machineId: string;
+  intervalMs: number;
+  credential: string;
+}

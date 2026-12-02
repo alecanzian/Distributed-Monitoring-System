@@ -1,38 +1,36 @@
-import http from "node:http";
 import { afterEach, describe, expect, it } from "vitest";
 import { createAggregator } from "../../src/components/aggregator.js";
-import { buildSamples, metricName, nextValues, METRIC_COUNT } from "../../src/components/agent.js";
+import { buildSamples, enrollAgent, metricName, nextValues, METRIC_COUNT, startAgent } from "../../src/components/agent.js";
 import { createCollector } from "../../src/components/collector.js";
+import { Registry } from "../../src/core/registry.js";
 import { SampleStore } from "../../src/core/store.js";
 import type { MachineState } from "../../src/core/types.js";
+import { closeAll, start } from "../support/http.js";
 
-const open: http.Server[] = [];
+afterEach(closeAll);
 
-function start(server: http.Server): Promise<string> {
-  open.push(server);
-  return new Promise((resolve) => {
-    server.listen(0, () => {
-      const addr = server.address();
-      const port = typeof addr === "object" && addr ? addr.port : 0;
-      resolve(`http://localhost:${port}`);
-    });
-  });
+/** A central collector and a site enrolled through an aggregator, with one machine. */
+async function enrolledSite() {
+  const registry = new Registry();
+  const collectorUrl = await start(createCollector(new SampleStore(), { registry, adminKey: "admin" }));
+  const siteToken = registry.createSite("site-a").token;
+  const agentToken = registry.createAgent("site-a", "machine-01", 1000).token;
+
+  const aggregator = createAggregator({ collectorUrl });
+  const aggregatorUrl = await start(aggregator.server);
+  await aggregator.ensureEnrolled(siteToken);
+  const agent = await enrollAgent(aggregatorUrl, agentToken);
+  return { collectorUrl, aggregator, aggregatorUrl, agent };
 }
 
-afterEach(() => {
-  for (const s of open.splice(0)) s.close();
-});
-
 describe("agent -> aggregator -> collector", () => {
-  it("delivers one agent's samples to the collector snapshot", async () => {
-    const collectorUrl = await start(createCollector(new SampleStore()));
-    const aggregator = createAggregator(collectorUrl);
-    const aggregatorUrl = await start(aggregator.server);
+  it("delivers an enrolled agent's samples to the collector snapshot", async () => {
+    const { collectorUrl, aggregator, aggregatorUrl, agent } = await enrolledSite();
 
     const samples = buildSamples("machine-01", "site-a", Date.now(), Array(METRIC_COUNT).fill(42));
     await fetch(`${aggregatorUrl}/samples`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
+      headers: { "content-type": "application/json", "x-agent-credential": agent.credential },
       body: JSON.stringify({ samples }),
     });
     await aggregator.flush();
@@ -44,34 +42,46 @@ describe("agent -> aggregator -> collector", () => {
     expect(machines[0].latest[metricName(0)]).toBe(42);
   });
 
-  it("returns 400 for a malformed collector batch", async () => {
-    const collectorUrl = await start(createCollector(new SampleStore()));
-    const res = await fetch(`${collectorUrl}/batches`, {
-      method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({ samples: "nope" }),
-    });
-    expect(res.status).toBe(400);
-  });
-
   it("returns history for a machine and metric", async () => {
-    const collectorUrl = await start(createCollector(new SampleStore()));
-    await fetch(`${collectorUrl}/batches`, {
+    const { collectorUrl, aggregator, aggregatorUrl, agent } = await enrolledSite();
+    const samples = [
+      { machineId: "machine-01", site: "site-a", metric: "metric_00", value: 3, ts: Date.now() },
+    ];
+    await fetch(`${aggregatorUrl}/samples`, {
       method: "POST",
-      headers: { "content-type": "application/json" },
-      body: JSON.stringify({
-        samples: [{ machineId: "m1", site: "s", metric: "metric_00", value: 3, ts: Date.now() }],
-      }),
+      headers: { "content-type": "application/json", "x-agent-credential": agent.credential },
+      body: JSON.stringify({ samples }),
     });
-    const points = (await (await fetch(`${collectorUrl}/history?machineId=m1&metric=metric_00`)).json()) as {
-      value: number;
-    }[];
+    await aggregator.flush();
+
+    const points = (await (
+      await fetch(`${collectorUrl}/history?machineId=machine-01&metric=metric_00`)
+    ).json()) as { value: number }[];
     expect(points.map((p) => p.value)).toEqual([3]);
   });
 
   it("answers 404 for unknown routes", async () => {
-    const aggregatorUrl = await start(createAggregator("http://unused").server);
+    const aggregatorUrl = await start(createAggregator({ collectorUrl: "http://unused" }).server);
     expect((await fetch(`${aggregatorUrl}/nope`)).status).toBe(404);
+  });
+
+  it("runs a simulated agent that sends samples on its own", async () => {
+    const registry = new Registry();
+    const collectorUrl = await start(createCollector(new SampleStore(), { registry, adminKey: "admin" }));
+    const siteToken = registry.createSite("site-a").token;
+    const agentToken = registry.createAgent("site-a", "machine-01", 1000).token;
+    const aggregator = createAggregator({ collectorUrl });
+    const aggregatorUrl = await start(aggregator.server);
+    await aggregator.ensureEnrolled(siteToken);
+
+    const config = await enrollAgent(aggregatorUrl, agentToken);
+    const stop = startAgent({ aggregatorUrl, config });
+    await new Promise((resolve) => setTimeout(resolve, 1500));
+    stop();
+    await aggregator.flush();
+
+    const machines = (await (await fetch(`${collectorUrl}/snapshot`)).json()) as MachineState[];
+    expect(machines.map((m) => m.machineId)).toEqual(["machine-01"]);
   });
 });
 

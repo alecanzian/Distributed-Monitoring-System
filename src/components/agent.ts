@@ -1,4 +1,5 @@
-import type { Sample } from "../core/types.js";
+import { RefusedError } from "../core/retry.js";
+import type { AgentConfig, Sample } from "../core/types.js";
 
 /** Metrics per machine (A2). */
 export const METRIC_COUNT = 50;
@@ -28,33 +29,40 @@ export function buildSamples(machineId: string, site: string, ts: number, values
   }));
 }
 
-export interface AgentOptions {
-  aggregatorUrl: string;
-  machineId: string;
-  site: string;
-  intervalMs: number;
+/** Enroll one agent through its local aggregator. Returns its configuration and credential. */
+export async function enrollAgent(aggregatorUrl: string, token: string): Promise<AgentConfig> {
+  const res = await fetch(`${aggregatorUrl}/enroll/agent`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ token }),
+  });
+  if (res.status === 401) throw new RefusedError("agent token refused", 401);
+  if (!res.ok) throw new Error(`aggregator answered ${res.status} to agent enrollment`);
+  return (await res.json()) as AgentConfig;
 }
 
 /**
- * Simulated agent for one machine: every interval it produces its metrics and
- * posts them to the site aggregator. Stands in for real machines in this version.
+ * Simulated agent for one machine: every interval it produces its metrics and posts
+ * them to its aggregator with its credential. Stands in for real machines in this version.
  */
-export function startAgent(opts: AgentOptions): () => void {
+export function startAgent(opts: { aggregatorUrl: string; config: AgentConfig }): () => void {
+  const { aggregatorUrl, config } = opts;
   let values = Array.from({ length: METRIC_COUNT }, () => 50);
 
   const timer = setInterval(async () => {
     values = nextValues(values);
-    const samples = buildSamples(opts.machineId, opts.site, Date.now(), values);
+    const samples = buildSamples(config.machineId, config.site, Date.now(), values);
     try {
-      await fetch(`${opts.aggregatorUrl}/samples`, {
+      const res = await fetch(`${aggregatorUrl}/samples`, {
         method: "POST",
-        headers: { "content-type": "application/json" },
+        headers: { "content-type": "application/json", "x-agent-credential": config.credential },
         body: JSON.stringify({ samples }),
       });
+      if (!res.ok) console.error(`agent ${config.machineId}: aggregator answered ${res.status}`);
     } catch (err) {
-      console.error(`agent ${opts.machineId}: aggregator unreachable:`, err);
+      console.error(`agent ${config.machineId}: aggregator unreachable:`, err);
     }
-  }, opts.intervalMs);
+  }, config.intervalMs);
 
   return () => clearInterval(timer);
 }

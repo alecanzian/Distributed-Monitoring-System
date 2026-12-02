@@ -1,6 +1,9 @@
-# Run the whole smallest version in containers. Nothing needs to be installed on the host.
-#   docker compose up --build
-#   open http://localhost:3000
+# Run the whole smallest version in containers on one host (dev).
+# Sites and machines are provisioned first: see docs/enrollment.md.
+#   ADMIN_KEY=dev-admin-key docker compose up --build -d collector api
+#   ADMIN_KEY=dev-admin-key npm run provision -- http://localhost:3001 site-a machine-01 machine-02 machine-03 machine-04 machine-05 --out .dev.env --collector-url http://collector:3001
+#   docker compose up --build -d
+# Then open http://localhost:3000.
 services:
   collector:
     build: .
@@ -9,28 +12,30 @@ services:
       - "3001:3001"
     environment:
       PORT: "3001"
+      DATA_DIR: /app/data
+      ADMIN_KEY: "${ADMIN_KEY:-dev-admin-key}"
 
   aggregator:
     build: .
     command: ["npm", "run", "start:aggregator"]
     depends_on:
       - collector
+    env_file: .dev.env
     ports:
       - "3002:3002"
     environment:
       PORT: "3002"
-      COLLECTOR_URL: "http://collector:3001"
+      STATE_FILE: /app/data/aggregator.json
 
   agents:
     build: .
     command: ["npm", "run", "start:agents"]
     depends_on:
       - aggregator
+    env_file: .dev.env
     environment:
       AGGREGATOR_URL: "http://aggregator:3002"
-      SITE: "site-a"
-      MACHINES: "5"
-      INTERVAL_MS: "10000"
+      STATE_DIR: /app/data/agents
 
   api:
     build: .

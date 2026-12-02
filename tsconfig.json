@@ -9,5 +9,10 @@
     "esModuleInterop": true,
     "forceConsistentCasingInFileNames": true
   },
-  "include": ["src", "simulation", "tests"]
+  "include": [
+    "src",
+    "scripts",
+    "simulation",
+    "tests"
+  ]
 }

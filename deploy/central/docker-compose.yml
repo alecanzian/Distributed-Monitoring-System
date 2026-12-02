@@ -1,16 +1,21 @@
 # Central device: collector and API/UI.
 # Run on the device that users and sites reach over the LAN.
-#   cd deploy/central && docker compose up --build -d
+#   cp central.env.example central.env   # then set ADMIN_KEY
+#   docker compose up --build -d
 # Then open http://<this-device-ip>:3000 from any device on the network.
 services:
   collector:
     build: ../..
     command: ["npm", "run", "start:collector"]
     restart: unless-stopped
+    env_file: central.env
     ports:
       - "3001:3001"
     environment:
       PORT: "3001"
+      DATA_DIR: /app/data
+    volumes:
+      - ./data:/app/data
 
   api:
     build: ../..

@@ -1,7 +1,8 @@
 # Site device: aggregator and simulated agents.
-# Run on each device that simulates a site. Copy site.env.example to site.env
-# and set COLLECTOR_URL to the central device's address first.
-#   cd deploy/site && cp site.env.example site.env && docker compose up --build -d
+# Provision the site from any machine that can reach the central device, then copy the file here:
+#   ADMIN_KEY=... npm run provision -- http://<central-ip>:3001 site-b machine-01 machine-02 --out site.env
+# Put site.env next to this file, then:
+#   docker compose up --build -d
 services:
   aggregator:
     build: ../..
@@ -10,6 +11,9 @@ services:
     env_file: site.env
     environment:
       PORT: "3002"
+      STATE_FILE: /app/data/aggregator.json
+    volumes:
+      - ./data:/app/data
 
   agents:
     build: ../..
@@ -20,3 +24,6 @@ services:
     env_file: site.env
     environment:
       AGGREGATOR_URL: "http://aggregator:3002"
+      STATE_DIR: /app/data/agents
+    volumes:
+      - ./data:/app/data
