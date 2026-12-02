@@ -39,7 +39,7 @@
         <input id="collector-url" required>
       </label>
       <label>Machines (comma-separated)
-        <input id="machines" placeholder="machine-01, machine-02" required>
+        <input id="machine-list" placeholder="machine-01, machine-02" required>
       </label>
       <label>Sampling interval (ms)
         <input id="interval" type="number" min="1000" value="10000" required>
@@ -147,7 +147,7 @@
       const site = document.getElementById("site-name").value.trim();
       const collectorUrl = document.getElementById("collector-url").value.trim();
       const interval = Number(document.getElementById("interval").value);
-      const machines = document.getElementById("machines").value.split(",").map((s) => s.trim()).filter(Boolean);
+      const machines = document.getElementById("machine-list").value.split(",").map((s) => s.trim()).filter(Boolean);
       if (machines.length === 0) { statusEl.textContent = "Add at least one machine."; return; }
 
       envOut.hidden = true;

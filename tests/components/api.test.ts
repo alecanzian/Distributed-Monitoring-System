@@ -67,3 +67,13 @@ describe("API server", () => {
     expect(res.status).toBe(502);
   });
 });
+
+describe("web UI markup", () => {
+  it("uses each element id once, so the scripts find the right element", async () => {
+    const { readFile } = await import("node:fs/promises");
+    const html = await readFile(indexHtml, "utf8");
+    const ids = [...html.matchAll(/\sid="([^"]+)"/g)].map((m) => m[1]);
+    const duplicates = ids.filter((id, i) => ids.indexOf(id) !== i);
+    expect(duplicates).toEqual([]);
+  });
+});
