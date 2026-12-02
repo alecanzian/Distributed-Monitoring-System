@@ -10,6 +10,7 @@ RUN npm ci
 COPY tsconfig.json vitest.config.ts ./
 COPY src ./src
 COPY web ./web
+COPY scripts ./scripts
 
 ENV NODE_ENV=production
 EXPOSE 3000 3001 3002

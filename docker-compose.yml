@@ -1,9 +1,12 @@
-# Run the whole smallest version in containers on one host (dev).
-# Sites and machines are provisioned first: see docs/enrollment.md.
-#   ADMIN_KEY=dev-admin-key docker compose up --build -d collector api
-#   ADMIN_KEY=dev-admin-key npm run provision -- http://localhost:3001 site-a machine-01 machine-02 machine-03 machine-04 machine-05 --out .dev.env --collector-url http://collector:3001
-#   docker compose up --build -d
+# Dev stack on one host, Docker only. Nothing else needs to be installed.
+#   1. Central side and UI:
+#        docker compose up --build -d collector api
+#   2. Provision the dev site (writes .dev.env into this folder):
+#        docker compose --profile tools run --rm --user "$(id -u):$(id -g)" provision http://collector:3001 site-a machine-01 machine-02 machine-03 machine-04 machine-05 --out /work/.dev.env --collector-url http://collector:3001
+#   3. Start the site:
+#        docker compose up -d aggregator agents
 # Then open http://localhost:3000.
+# See docs/enrollment.md. Use the same admin key everywhere: ADMIN_KEY defaults to dev-admin-key.
 services:
   collector:
     build: .
@@ -20,7 +23,9 @@ services:
     command: ["npm", "run", "start:aggregator"]
     depends_on:
       - collector
-    env_file: .dev.env
+    env_file:
+      - path: .dev.env
+        required: false
     ports:
       - "3002:3002"
     environment:
@@ -32,7 +37,9 @@ services:
     command: ["npm", "run", "start:agents"]
     depends_on:
       - aggregator
-    env_file: .dev.env
+    env_file:
+      - path: .dev.env
+        required: false
     environment:
       AGGREGATOR_URL: "http://aggregator:3002"
       STATE_DIR: /app/data/agents
@@ -47,3 +54,13 @@ services:
     environment:
       PORT: "3000"
       COLLECTOR_URL: "http://collector:3001"
+
+  # One-off provisioning, only started with --profile tools. Arguments are the script's arguments.
+  provision:
+    build: .
+    profiles: ["tools"]
+    entrypoint: ["node_modules/.bin/tsx", "scripts/provision.ts"]
+    environment:
+      ADMIN_KEY: "${ADMIN_KEY:-dev-admin-key}"
+    volumes:
+      - ./:/work

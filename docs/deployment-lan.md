@@ -23,10 +23,10 @@ This runs the smallest version across two Linux machines on the same network. On
 
 Open the central UI at `http://<central-ip>:3000`, expand **Add a site**, and fill in the form with the admin key from `central.env`. The form creates the site and its machines and offers `site.env` for download. Copy the file to the site device, in `deploy/site/`.
 
-Command-line alternative, from any machine that can reach the central device:
+Command-line alternative, Docker only, run on the central device from the project's root folder:
 
 ```
-ADMIN_KEY=<admin key> npm run provision -- http://<central-ip>:3001 site-b machine-01 machine-02 --out deploy/site/site.env --collector-url http://<central-ip>:3001
+docker compose --profile tools run --rm --user "$(id -u):$(id -g)" provision http://localhost:3001 site-b machine-01 machine-02 --out /work/deploy/site/site.env --collector-url http://<central-ip>:3001
 ```
 
 Tokens are single-use and expire after 24 h. Keep `site.env` private.

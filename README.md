@@ -39,10 +39,12 @@ The system has five parts: simulated agents (one per machine), a site aggregator
 ### Option 1: containers (recommended, nothing to install on your PC except Docker)
 
 ```
-docker compose up --build
+docker compose up --build -d collector api
+docker compose --profile tools run --rm --user "$(id -u):$(id -g)" provision http://collector:3001 site-a machine-01 machine-02 machine-03 machine-04 machine-05 --out /work/.dev.env --collector-url http://collector:3001
+docker compose up -d aggregator agents
 ```
 
-Then open http://localhost:3000. Stop with `Ctrl+C`, or `docker compose down` to remove the containers.
+The first command starts the collector and the UI, and the second creates the dev site and writes `.dev.env`. The third starts the site. Open http://localhost:3000. Stop with `docker compose down`. Deleting the containers also deletes the registry, so after `down` run the second command again. See `docs/enrollment.md`.
 
 ### Option 2: local Node.js (for development)
 
