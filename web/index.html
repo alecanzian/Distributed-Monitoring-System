@@ -13,10 +13,44 @@
     .machine small { display: block; color: #666; }
     #detail { margin-top: 1.5rem; }
     svg { background: #fafafa; border: 1px solid #ddd; }
+    details { margin: 1rem 0; border: 1px solid #ddd; border-radius: 6px; padding: 0.6rem 0.9rem; }
+    summary { cursor: pointer; font-weight: 600; }
+    form { display: grid; gap: 0.6rem; max-width: 34rem; margin-top: 0.8rem; }
+    form label { display: grid; gap: 0.2rem; font-size: 0.9rem; }
+    input { padding: 0.35rem; font: inherit; }
+    button { padding: 0.4rem 0.9rem; font: inherit; justify-self: start; }
+    pre { background: #f5f5f5; padding: 0.7rem; border-radius: 4px; overflow-x: auto; }
+    #provision-status { font-size: 0.95rem; }
   </style>
 </head>
 <body>
   <h1>Fleet overview</h1>
+
+  <details id="provision">
+    <summary>Add a site</summary>
+    <form id="site-form">
+      <label>Admin key
+        <input id="admin-key" type="password" autocomplete="off" required>
+      </label>
+      <label>Site name (lowercase letters, digits, dashes)
+        <input id="site-name" pattern="[a-z0-9][a-z0-9-]{0,62}" placeholder="site-b" required>
+      </label>
+      <label>Central address as the site device sees it
+        <input id="collector-url" required>
+      </label>
+      <label>Machines (comma-separated)
+        <input id="machines" placeholder="machine-01, machine-02" required>
+      </label>
+      <label>Sampling interval (ms)
+        <input id="interval" type="number" min="1000" value="10000" required>
+      </label>
+      <button type="submit">Create site</button>
+    </form>
+    <p id="provision-status"></p>
+    <pre id="env-output" hidden></pre>
+    <button id="download" hidden>Download site.env</button>
+  </details>
+
   <div id="machines"></div>
   <div id="detail"></div>
 
@@ -85,6 +119,73 @@
     async function loadSnapshot() {
       render(await (await fetch("/api/snapshot")).json());
     }
+
+    // Add a site: create the site and its machines, then offer the site.env file for the site device.
+    const siteForm = document.getElementById("site-form");
+    const adminKeyEl = document.getElementById("admin-key");
+    const statusEl = document.getElementById("provision-status");
+    const envOut = document.getElementById("env-output");
+    const downloadBtn = document.getElementById("download");
+    document.getElementById("collector-url").value = "http://" + location.hostname + ":3001";
+    adminKeyEl.value = sessionStorage.getItem("adminKey") || "";
+
+    async function adminPost(path, body, key) {
+      const res = await fetch("/api/admin" + path, {
+        method: "POST",
+        headers: { "content-type": "application/json", "x-admin-key": key },
+        body: JSON.stringify(body),
+      });
+      const json = await res.json();
+      if (!res.ok) throw new Error(json.error || "HTTP " + res.status);
+      return json;
+    }
+
+    siteForm.onsubmit = async (e) => {
+      e.preventDefault();
+      const key = adminKeyEl.value;
+      sessionStorage.setItem("adminKey", key);
+      const site = document.getElementById("site-name").value.trim();
+      const collectorUrl = document.getElementById("collector-url").value.trim();
+      const interval = Number(document.getElementById("interval").value);
+      const machines = document.getElementById("machines").value.split(",").map((s) => s.trim()).filter(Boolean);
+      if (machines.length === 0) { statusEl.textContent = "Add at least one machine."; return; }
+
+      envOut.hidden = true;
+      downloadBtn.hidden = true;
+      statusEl.textContent = "Creating the site...";
+      let siteCreated = false;
+      try {
+        const siteIssued = await adminPost("/sites", { name: site }, key);
+        siteCreated = true;
+        const tokens = [];
+        for (const machineId of machines) {
+          statusEl.textContent = "Creating machine " + machineId + "...";
+          const issued = await adminPost("/sites/" + encodeURIComponent(site) + "/agents", { machineId, intervalMs: interval }, key);
+          tokens.push(issued.token);
+        }
+        const text = [
+          "# Site " + site + ": tokens expire at " + new Date(siteIssued.expiresAt).toISOString() + " and are single-use.",
+          "# Contains secrets: do not share or commit this file.",
+          "COLLECTOR_URL=" + collectorUrl,
+          "ENROLL_TOKEN=" + siteIssued.token,
+          "AGENT_TOKENS=" + tokens.join(","),
+          "",
+        ].join("\n");
+        envOut.textContent = text;
+        envOut.hidden = false;
+        downloadBtn.hidden = false;
+        downloadBtn.onclick = () => {
+          const a = document.createElement("a");
+          a.href = URL.createObjectURL(new Blob([text], { type: "text/plain" }));
+          a.download = "site.env";
+          a.click();
+        };
+        statusEl.textContent = "Site " + site + " created with " + machines.length + " machine(s). Copy site.env to the site device.";
+      } catch (err) {
+        const note = siteCreated ? " The site already exists: finish its machines from the central side before retrying." : "";
+        statusEl.textContent = "Failed: " + err.message + "." + note;
+      }
+    };
 
     loadSnapshot();
     const events = new EventSource("/api/events");

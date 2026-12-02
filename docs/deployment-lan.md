@@ -21,13 +21,15 @@ This runs the smallest version across two Linux machines on the same network. On
 
 ## 2. Provision a site
 
-On any machine that can reach the central device, with the admin key, run once per site:
+Open the central UI at `http://<central-ip>:3000`, expand **Add a site**, and fill in the form with the admin key from `central.env`. The form creates the site and its machines and offers `site.env` for download. Copy the file to the site device, in `deploy/site/`.
+
+Command-line alternative, from any machine that can reach the central device:
 
 ```
 ADMIN_KEY=<admin key> npm run provision -- http://<central-ip>:3001 site-b machine-01 machine-02 --out deploy/site/site.env --collector-url http://<central-ip>:3001
 ```
 
-It creates the site and its machines on the central side and writes `site.env` with the tokens. Tokens are single-use and expire after 24 h. Keep `site.env` private.
+Tokens are single-use and expire after 24 h. Keep `site.env` private.
 
 ## 3. Site device
 

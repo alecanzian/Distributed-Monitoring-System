@@ -1,9 +1,13 @@
 import http from "node:http";
 import { readFile } from "node:fs/promises";
-import { sendJson } from "./http-util.js";
+import { readBody, sendJson } from "./http-util.js";
+
+/** The only admin calls the UI may make: create a site, and create one of its machines. */
+const ADMIN_ROUTE = /^\/api\/admin\/sites(?:\/[^/]+\/agents)?$/;
 
 /**
- * API server: serves the web UI and relays read requests and live events from the collector.
+ * API server: serves the web UI, relays read requests and live events from the collector,
+ * and relays the two admin calls the UI needs (the admin key is passed through, not stored).
  */
 export function createApi(collectorUrl: string, indexHtmlPath: string): http.Server {
   return http.createServer(async (req, res) => {
@@ -36,6 +40,23 @@ export function createApi(collectorUrl: string, indexHtmlPath: string): http.Ser
         req.on("close", () => upstream.destroy());
       });
       return;
+    }
+
+    if (req.method === "POST" && ADMIN_ROUTE.test(url.pathname)) {
+      const body = await readBody(req);
+      try {
+        const upstream = await fetch(`${collectorUrl}${url.pathname.replace(/^\/api/, "")}`, {
+          method: "POST",
+          headers: {
+            "content-type": "application/json",
+            "x-admin-key": String(req.headers["x-admin-key"] ?? ""),
+          },
+          body,
+        });
+        return sendJson(res, upstream.status, await upstream.json());
+      } catch {
+        return sendJson(res, 502, { error: "collector unreachable" });
+      }
     }
 
     sendJson(res, 404, { error: "not found" });

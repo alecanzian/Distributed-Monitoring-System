@@ -18,13 +18,15 @@ Tokens are single-use. A used or expired token is refused, and an unknown machin
 
 ## What the operator does
 
-Run the provisioning script once per site. It creates the site and its machines through the admin API and writes the site's env file:
+Create the site from the web UI: open **Add a site**, enter the admin key, the site name, the address the site device uses to reach the central device, and the machine names. The UI creates the site and its machines and offers `site.env` for download. Copy that file to the site device and start the site stack.
+
+The script does the same from the command line, which is useful for scripts and for the dev stack:
 
 ```
 ADMIN_KEY=<admin key> npm run provision -- http://<central-ip>:3001 site-b machine-01 machine-02 --out deploy/site/site.env --collector-url http://<central-ip>:3001
 ```
 
-Copy that file to the site device and start the site stack. The UI button will replace the script later and call the same admin API.
+The browser keeps the admin key only for the current tab session, and the UI server forwards it to the collector without storing it.
 
 ## Security
 
