@@ -6,7 +6,10 @@
   <style>
     body { font-family: system-ui, sans-serif; margin: 1.5rem; color: #222; }
     h1 { font-size: 1.3rem; }
-    #machines { display: flex; flex-wrap: wrap; gap: 0.75rem; }
+    #machines { display: block; }
+    .site { margin-bottom: 1.2rem; }
+    .site h2 { font-size: 1rem; color: #555; margin: 0.8rem 0 0.4rem; }
+    .cards { display: flex; flex-wrap: wrap; gap: 0.75rem; }
     .machine { border: 2px solid #999; border-radius: 6px; padding: 0.6rem 0.8rem; min-width: 11rem; cursor: pointer; }
     .machine.ok { border-color: #2a9d4b; }
     .machine.down { border-color: #c0392b; background: #fdecea; }
@@ -62,12 +65,34 @@
 
     function render(machines) {
       machinesEl.innerHTML = "";
-      for (const m of machines) {
-        const card = document.createElement("div");
-        card.className = "machine " + m.status;
-        card.innerHTML = "<strong>" + m.machineId + "</strong><small>" + m.site + " · " + m.status + "</small>";
-        card.onclick = () => { selected = m.machineId; showHistory(m.machineId); };
-        machinesEl.appendChild(card);
+      // Group the machines by site, one section per site, in alphabetical order.
+      const bySite = {};
+      for (const m of machines) (bySite[m.site] = bySite[m.site] || []).push(m);
+      for (const site of Object.keys(bySite).sort()) {
+        const list = bySite[site];
+        const okCount = list.filter((m) => m.status === "ok").length;
+
+        const section = document.createElement("section");
+        section.className = "site";
+        const heading = document.createElement("h2");
+        heading.textContent = site + " · " + list.length + " machine(s), " + okCount + " ok";
+        section.appendChild(heading);
+
+        const cards = document.createElement("div");
+        cards.className = "cards";
+        for (const m of list) {
+          const card = document.createElement("div");
+          card.className = "machine " + m.status;
+          const name = document.createElement("strong");
+          name.textContent = m.machineId;
+          const status = document.createElement("small");
+          status.textContent = m.site + " · " + m.status;
+          card.append(name, status);
+          card.onclick = () => { selected = m.machineId; showHistory(m.machineId); };
+          cards.appendChild(card);
+        }
+        section.appendChild(cards);
+        machinesEl.appendChild(section);
       }
     }
 
