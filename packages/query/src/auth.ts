@@ -60,6 +60,24 @@ export function createTokenVerifier(options: VerifierOptions): (token: string) =
   };
 }
 
+/**
+ * Resolves the full verified identity of a request, or null when the token is missing or invalid.
+ * Write routes use this, since they need the caller's roles and subject as well as the tenant.
+ */
+export function identityFromBearer(
+  verify: (token: string) => Promise<Identity>,
+): (req: IncomingMessage) => Promise<Identity | null> {
+  return async (req) => {
+    const token = bearerToken(req.headers.authorization);
+    if (token === null) return null;
+    try {
+      return await verify(token);
+    } catch {
+      return null;
+    }
+  };
+}
+
 /** Returns the token from an "Authorization: Bearer <token>" header, or null if there is none. */
 export function bearerToken(header: string | undefined): string | null {
   if (header === undefined) return null;

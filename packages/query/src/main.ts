@@ -1,6 +1,6 @@
 import { readFile } from "node:fs/promises";
 import { createRemoteJWKSet, importSPKI, type JWTVerifyGetKey, type KeyLike } from "jose";
-import { createTokenVerifier, resolverFromBearer } from "./auth.js";
+import { createTokenVerifier, identityFromBearer, resolverFromBearer } from "./auth.js";
 import { loadQueryConfig } from "./config.js";
 import { pgRowSourceFromUrl } from "./pg-source.js";
 import { createQueryServer } from "./server.js";
@@ -20,7 +20,11 @@ async function main(): Promise<void> {
 
   const verify = createTokenVerifier({ issuer: config.issuer, audience: config.audience, key });
   const { source, close } = pgRowSourceFromUrl(config.databaseUrl);
-  const server = createQueryServer({ source, resolveTenant: resolverFromBearer(verify) });
+  const server = createQueryServer({
+    source,
+    resolveTenant: resolverFromBearer(verify),
+    resolveIdentity: identityFromBearer(verify),
+  });
 
   await new Promise<void>((resolve) => server.listen(config.port, "0.0.0.0", () => resolve()));
   console.error(JSON.stringify({ level: "info", msg: "query API listening", port: config.port }));

@@ -1,4 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
+import { buildAcknowledgeQuery } from "./alert-actions.js";
+import { ForbiddenError, requireRole, type Identity } from "./auth.js";
 import { buildHistoryQuery, type BuiltQuery } from "./history.js";
 import { buildSnapshotQuery } from "./snapshot.js";
 import { openStream } from "./stream.js";
@@ -14,9 +16,14 @@ export interface RowSource {
  */
 export type TenantResolver = (req: IncomingMessage) => string | null | Promise<string | null>;
 
+/** Returns the verified identity of a caller, or null. Write routes need the roles and subject too. */
+export type IdentityResolver = (req: IncomingMessage) => Promise<Identity | null>;
+
 export interface ServerOptions {
   source: RowSource;
   resolveTenant: TenantResolver;
+  /** Needed for write routes. Without it, the acknowledge route is not served. */
+  resolveIdentity?: IdentityResolver;
   /** How often an idle stream sends a heartbeat. Defaults to 15 seconds. */
   heartbeatMs?: number;
   /** How often a stream checks for newly stored summaries. Defaults to one second. */
@@ -52,10 +59,51 @@ const readRoutes: Record<string, Builder> = {
     }),
 };
 
+/**
+ * Acknowledges one alert. Operators only: the role is checked before any query runs.
+ * The tenant and actor come from the verified identity, so a tenant in the URL is ignored.
+ */
+async function acknowledge(
+  req: IncomingMessage,
+  res: ServerResponse,
+  url: URL,
+  options: ServerOptions,
+): Promise<void> {
+  if (req.method !== "POST") return send(res, 405, { error: "method not allowed" });
+  if (options.resolveIdentity === undefined) return send(res, 404, { error: "not found" });
+
+  const identity = await options.resolveIdentity(req);
+  if (identity === null || identity.tenantId.length === 0) return send(res, 401, { error: "unauthenticated" });
+
+  try {
+    requireRole(identity, "operator");
+  } catch (error) {
+    if (error instanceof ForbiddenError) return send(res, 403, { error: "forbidden" });
+    throw error;
+  }
+
+  let query: BuiltQuery;
+  try {
+    query = buildAcknowledgeQuery({
+      tenantId: identity.tenantId,
+      alertId: url.searchParams.get("alert") ?? "",
+      actor: identity.subject,
+    });
+  } catch (error) {
+    if (error instanceof RangeError) return send(res, 400, { error: error.message });
+    throw error;
+  }
+
+  const [alert] = await options.source.rows(query.text, query.values);
+  if (alert === undefined) return send(res, 404, { error: "alert not found or already acknowledged" });
+  return send(res, 200, { alert });
+}
+
 async function route(req: IncomingMessage, res: ServerResponse, options: ServerOptions): Promise<void> {
+  const url = new URL(req.url ?? "/", "http://localhost");
+  if (url.pathname === "/alerts/acknowledge") return acknowledge(req, res, url, options);
   if (req.method !== "GET") return send(res, 405, { error: "method not allowed" });
 
-  const url = new URL(req.url ?? "/", "http://localhost");
   if (url.pathname === "/healthz") return send(res, 200, { status: "ok" });
 
   if (url.pathname === "/stream") {
