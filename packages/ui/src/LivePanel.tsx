@@ -49,6 +49,7 @@ export function LivePanel({ client }: { client: ApiClient }) {
     return client.stream(
       { machine: session.machine },
       {
+        onOpen: () => setStatus({ kind: "live" }),
         onEvent: (name, data) => {
           if (name !== "summary") return;
           setValues((previous) => applyLiveEvent(previous, data));
