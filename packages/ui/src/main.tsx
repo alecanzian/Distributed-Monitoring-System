@@ -1,5 +1,7 @@
-import { StrictMode, useSyncExternalStore } from "react";
+import { StrictMode, useMemo, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
+import { createApiClient } from "./client.js";
+import { HistoryChart } from "./HistoryChart.js";
 import { TokenForm } from "./TokenForm.js";
 import { createTokenStore } from "./token.js";
 
@@ -7,7 +9,8 @@ const tokens = createTokenStore();
 
 function App() {
   const token = useSyncExternalStore(tokens.subscribe, tokens.get, () => null);
-  return token === null ? <TokenForm store={tokens} /> : <p>Signed in</p>;
+  const client = useMemo(() => createApiClient({ baseUrl: "/api", getToken: tokens.get }), []);
+  return token === null ? <TokenForm store={tokens} /> : <HistoryChart client={client} />;
 }
 
 const container = document.getElementById("root");
