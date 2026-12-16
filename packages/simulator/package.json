@@ -1,0 +1,16 @@
+{
+  "name": "@monitor/simulator",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "main": "dist/fleet.js",
+  "scripts": {
+    "build": "tsc -p tsconfig.json",
+    "start": "node dist/cli.js",
+    "test": "node --test \"dist/**/*.test.js\""
+  },
+  "dependencies": {
+    "@monitor/contracts": "workspace:*",
+    "zod": "^3.25.76"
+  }
+}
