@@ -121,3 +121,8 @@ export function nearestPoints(series: readonly MetricSeries[], t: number): { met
   }
   return result;
 }
+
+/** Formats an epoch-millisecond time as "YYYY-MM-DD HH:MM UTC", so dates are unambiguous across days. */
+export function formatDateTime(t: number): string {
+  return `${new Date(t).toISOString().slice(0, 10)} ${formatTime(t)}`;
+}

@@ -2,6 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import {
   extentOf,
+  formatDateTime,
   formatTime,
   nearestPoints,
   placePoint,
@@ -131,4 +132,8 @@ test("the nearest point of each series is picked, and an empty series is skipped
     { metric: "b", points: [] },
   ];
   assert.deepEqual(nearestPoints(series, 70), [{ metric: "a", point: { t: 60, value: 2 } }]);
+});
+
+test("formats a date and time in UTC", () => {
+  assert.equal(formatDateTime(Date.UTC(2026, 11, 16, 18, 5)), "2026-12-16 18:05 UTC");
 });
