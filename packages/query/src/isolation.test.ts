@@ -31,8 +31,9 @@ test("each tenant reads only its own rows, on both routes (R5)", { skip: !url },
   try {
     for (const [tenant, value] of [[TENANT_A, 1], [TENANT_B, 2]] as const) {
       await pool.query(
-        `INSERT INTO samples (tenant_id, site_id, machine_id, machine_type, metric, event_time, value, quality, seq, batch_id)
-         VALUES ($1, 'site-1', 'm1', 'plc', 'metric.00', '2026-01-01T00:00:00Z', $2, 'good', 1, 'batch-1')`,
+        `INSERT INTO summaries (tenant_id, site_id, machine_id, metric, window_start, window_ms,
+                                sample_count, bad_count, min, max, mean, batch_id)
+         VALUES ($1, 'site-1', 'm1', 'metric.00', '2026-01-01T00:00:00Z', 60000, 1, 0, $2, $2, $2, 'batch-1')`,
         [tenant, value],
       );
     }
@@ -61,7 +62,7 @@ test("each tenant reads only its own rows, on both routes (R5)", { skip: !url },
     assert.equal(spoofed.rows[0]?.value, 1);
   } finally {
     for (const server of servers) await new Promise<void>((resolve) => server.close(() => resolve()));
-    await pool.query("DELETE FROM samples WHERE tenant_id IN ($1, $2)", [TENANT_A, TENANT_B]);
+    await pool.query("DELETE FROM summaries WHERE tenant_id IN ($1, $2)", [TENANT_A, TENANT_B]);
     await pool.end();
   }
 });

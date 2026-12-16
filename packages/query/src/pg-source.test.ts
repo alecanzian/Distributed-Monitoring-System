@@ -24,7 +24,7 @@ test("propagates database errors so the server can answer 500", async () => {
   await assert.rejects(new PgRowSource(failing).rows("SELECT 1", []), /connection refused/);
 });
 
-// Runs only when a TimescaleDB with migrations 001 to 003 applied is reachable, for example:
+// Runs only when a TimescaleDB with migrations 001 to 004 applied is reachable, for example:
 //   DATABASE_URL=postgresql://monitor:monitor-dev@localhost:5432/monitor npm test
 const url = process.env.DATABASE_URL;
 
@@ -38,8 +38,9 @@ test("reads only the requested tenant's rows from Postgres", { skip: !url }, asy
     const eventTime = "2026-01-01T00:00:00Z";
     for (const tenant of [tenantA, tenantB]) {
       await pool.query(
-        `INSERT INTO samples (tenant_id, site_id, machine_id, machine_type, metric, event_time, value, quality, seq, batch_id)
-         VALUES ($1, 'site-1', 'm1', 'plc', 'metric.00', $2, 42, 'good', 1, 'batch-1')`,
+        `INSERT INTO summaries (tenant_id, site_id, machine_id, metric, window_start, window_ms,
+                                sample_count, bad_count, min, max, mean, batch_id)
+         VALUES ($1, 'site-1', 'm1', 'metric.00', $2, 60000, 1, 0, 42, 42, 42, 'batch-1')`,
         [tenant, eventTime],
       );
     }
@@ -55,7 +56,7 @@ test("reads only the requested tenant's rows from Postgres", { skip: !url }, asy
     assert.equal(rows.length, 1);
     assert.equal(rows[0]?.metric, "metric.00");
   } finally {
-    await pool.query("DELETE FROM samples WHERE tenant_id IN ($1, $2)", [tenantA, tenantB]);
+    await pool.query("DELETE FROM summaries WHERE tenant_id IN ($1, $2)", [tenantA, tenantB]);
     await pool.end();
     await close();
   }
