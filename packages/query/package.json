@@ -7,7 +7,8 @@
   "types": "dist/index.d.ts",
   "scripts": {
     "build": "tsc -p tsconfig.json",
-    "test": "node --test \"dist/**/*.test.js\""
+    "test": "node --test \"dist/**/*.test.js\"",
+    "dev-token": "node dist/dev-token-cli.js"
   },
   "dependencies": {
     "@monitor/contracts": "*",

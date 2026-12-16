@@ -94,6 +94,25 @@ services:
       central-nats:
         condition: service_started
 
+  # Query API for the UI. Tokens come from the dev token tool, which writes its public key to deploy/dev/keys.
+  # Run the tool once before starting this service, so the key folder exists.
+  query-api:
+    build: *app-build
+    entrypoint: ["node", "packages/query/dist/main.js"]
+    ports:
+      - "8080:8080"
+    environment:
+      DATABASE_URL: postgresql://monitor:monitor-dev@central-timescaledb:5432/monitor
+      JWT_ISSUER: monitor-dev
+      JWT_AUDIENCE: monitor-query
+      JWT_PUBLIC_KEY_FILE: /keys/public.pem
+      QUERY_PORT: "8080"
+    volumes:
+      - ../dev/keys:/keys:ro
+    depends_on:
+      central-timescaledb:
+        condition: service_healthy
+
 volumes:
   central-timescaledb-data:
   central-nats-data:
