@@ -10,6 +10,7 @@
     "test": "node --test \"dist/**/*.test.js\""
   },
   "dependencies": {
+    "@monitor/alerting": "*",
     "@monitor/contracts": "*",
     "pg": "^8.11.0",
     "@nats-io/jetstream": "^3.5.0",
