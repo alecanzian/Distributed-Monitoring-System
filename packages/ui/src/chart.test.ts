@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { scalePoints } from "./chart.js";
+import { extentOf, formatTime, scalePoints } from "./chart.js";
 
 const parse = (s: string) => s.split(" ").map((pair) => pair.split(",").map(Number) as [number, number]);
 
@@ -59,4 +59,19 @@ test("draws a single point in the middle of the area", () => {
 test("rejects a chart with no area", () => {
   assert.throws(() => scalePoints([{ t: 0, value: 1 }], 0, 10), RangeError);
   assert.throws(() => scalePoints([{ t: 0, value: 1 }], 10, Number.NaN), RangeError);
+});
+
+test("finds the time and value range across series", () => {
+  assert.equal(extentOf([]), null);
+  assert.deepEqual(
+    extentOf([
+      { metric: "a", points: [{ t: 10, value: 1 }, { t: 30, value: 5 }] },
+      { metric: "b", points: [{ t: 5, value: -2 }] },
+    ]),
+    { minT: 5, maxT: 30, minV: -2, maxV: 5 },
+  );
+});
+
+test("formats times as UTC hours and minutes", () => {
+  assert.equal(formatTime(Date.parse("2026-01-01T13:05:00Z")), "13:05 UTC");
 });
