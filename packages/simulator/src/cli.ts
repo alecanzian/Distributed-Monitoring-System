@@ -8,6 +8,7 @@ if (!parsed.success) {
 }
 const config = parsed.data;
 
+// Samples start at the current time, so a run lands inside the recent history window.
 // One JSON batch per line on stdout, so the output can be piped into any consumer.
 let samples = 0;
 let batches = 0;
@@ -21,6 +22,7 @@ for (const batch of generateBatches(
     seed: config.SIM_SEED,
   },
   config.SIM_TICKS,
+  Date.now(),
 )) {
   process.stdout.write(JSON.stringify(batch) + "\n");
   samples += batch.samples.length;
