@@ -101,3 +101,30 @@ test("a database failure returns 500 without exposing details", async () => {
     assert.equal(body.includes("password"), false);
   });
 });
+
+test("the machine drill-down uses the same tenant scoping", async () => {
+  const { source, calls } = fakeSource([{ metric: "metric.00", value: 7 }]);
+  await withServer({ source, resolveTenant: authenticated }, async (base) => {
+    const res = await fetch(`${base}/machine?tenant=tenant-b&machine=m1&from=0&to=60000`);
+    assert.equal(res.status, 200);
+    assert.deepEqual(await res.json(), { rows: [{ metric: "metric.00", value: 7 }] });
+  });
+  assert.equal(calls[0]?.values[0], "tenant-a");
+  assert.match(calls[0]?.text ?? "", /DISTINCT ON/);
+});
+
+test("the machine drill-down requires an authenticated tenant", async () => {
+  const { source, calls } = fakeSource();
+  await withServer({ source, resolveTenant: anonymous }, async (base) => {
+    assert.equal((await fetch(`${base}/machine?machine=m1&from=0&to=60000`)).status, 401);
+  });
+  assert.equal(calls.length, 0);
+});
+
+test("the machine drill-down rejects a window longer than six hours", async () => {
+  const { source, calls } = fakeSource();
+  await withServer({ source, resolveTenant: authenticated }, async (base) => {
+    assert.equal((await fetch(`${base}/machine?machine=m1&from=0&to=${MAX_HISTORY_MS + 1}`)).status, 400);
+  });
+  assert.equal(calls.length, 0);
+});

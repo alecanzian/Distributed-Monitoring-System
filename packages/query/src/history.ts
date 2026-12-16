@@ -18,12 +18,8 @@ export interface BuiltQuery {
   values: unknown[];
 }
 
-/**
- * Builds the SQL for the raw history of one machine.
- * The tenant condition is always the first clause, and every value is a bound parameter.
- * Requests that are empty, inverted or longer than six hours are rejected before any SQL is built.
- */
-export function buildHistoryQuery(request: HistoryRequest): BuiltQuery {
+/** Shared checks for every read: identity present, window integer, ordered and at most six hours. */
+export function validateRequest(request: Omit<HistoryRequest, "metric">): void {
   if (request.tenantId.length === 0) throw new RangeError("tenantId is required");
   if (request.machineId.length === 0) throw new RangeError("machineId is required");
   if (!Number.isInteger(request.fromMs) || !Number.isInteger(request.toMs)) {
@@ -33,6 +29,15 @@ export function buildHistoryQuery(request: HistoryRequest): BuiltQuery {
   if (request.toMs - request.fromMs > MAX_HISTORY_MS) {
     throw new RangeError("history requests cover at most six hours");
   }
+}
+
+/**
+ * Builds the SQL for the raw history of one machine.
+ * The tenant condition is always the first clause, and every value is a bound parameter.
+ * Requests that are empty, inverted or longer than six hours are rejected before any SQL is built.
+ */
+export function buildHistoryQuery(request: HistoryRequest): BuiltQuery {
+  validateRequest(request);
 
   const values: unknown[] = [request.tenantId, request.machineId, new Date(request.fromMs).toISOString(), new Date(request.toMs).toISOString()];
   let text =

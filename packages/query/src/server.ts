@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
-import { buildHistoryQuery } from "./history.js";
+import { buildHistoryQuery, type BuiltQuery } from "./history.js";
+import { buildSnapshotQuery } from "./snapshot.js";
 
 /** Runs a read query and returns its rows. The Postgres adapter implements it. */
 export interface RowSource {
@@ -22,25 +23,42 @@ function send(res: ServerResponse, status: number, body: unknown): void {
   res.end(JSON.stringify(body));
 }
 
+type Builder = (params: URLSearchParams, tenant: string) => BuiltQuery;
+
+/** Both read routes take the same parameters and differ only in the SQL they build. */
+const readRoutes: Record<string, Builder> = {
+  "/history": (params, tenant) =>
+    buildHistoryQuery({
+      tenantId: tenant,
+      machineId: params.get("machine") ?? "",
+      metric: params.get("metric") ?? undefined,
+      fromMs: Number(params.get("from")),
+      toMs: Number(params.get("to")),
+    }),
+  "/machine": (params, tenant) =>
+    buildSnapshotQuery({
+      tenantId: tenant,
+      machineId: params.get("machine") ?? "",
+      fromMs: Number(params.get("from")),
+      toMs: Number(params.get("to")),
+    }),
+};
+
 async function route(req: IncomingMessage, res: ServerResponse, options: ServerOptions): Promise<void> {
   if (req.method !== "GET") return send(res, 405, { error: "method not allowed" });
 
   const url = new URL(req.url ?? "/", "http://localhost");
   if (url.pathname === "/healthz") return send(res, 200, { status: "ok" });
-  if (url.pathname !== "/history") return send(res, 404, { error: "not found" });
+
+  const build = readRoutes[url.pathname];
+  if (build === undefined) return send(res, 404, { error: "not found" });
 
   const tenant = options.resolveTenant(req);
   if (tenant === null || tenant.length === 0) return send(res, 401, { error: "unauthenticated" });
 
-  let query;
+  let query: BuiltQuery;
   try {
-    query = buildHistoryQuery({
-      tenantId: tenant,
-      machineId: url.searchParams.get("machine") ?? "",
-      metric: url.searchParams.get("metric") ?? undefined,
-      fromMs: Number(url.searchParams.get("from")),
-      toMs: Number(url.searchParams.get("to")),
-    });
+    query = build(url.searchParams, tenant);
   } catch (error) {
     if (error instanceof RangeError) return send(res, 400, { error: error.message });
     throw error;
