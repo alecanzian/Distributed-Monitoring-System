@@ -74,3 +74,21 @@ export function resolverFromBearer(verify: (token: string) => Promise<Identity>)
     }
   };
 }
+
+/** Thrown when a caller lacks the role an action requires. Routes answer it with 403. */
+export class ForbiddenError extends Error {
+  constructor(role: Role) {
+    super(`requires the ${role} role`);
+    this.name = "ForbiddenError";
+  }
+}
+
+/** True when the verified identity carries the role. */
+export function hasRole(identity: Identity, role: Role): boolean {
+  return identity.roles.includes(role);
+}
+
+/** Throws ForbiddenError unless the identity carries the role. Operator-only actions call this first (R6). */
+export function requireRole(identity: Identity, role: Role): void {
+  if (!hasRole(identity, role)) throw new ForbiddenError(role);
+}

@@ -2,7 +2,15 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { generateKeyPair, SignJWT } from "jose";
 import type { AddressInfo } from "node:net";
-import { bearerToken, createTokenVerifier, resolverFromBearer } from "./auth.js";
+import {
+  bearerToken,
+  createTokenVerifier,
+  ForbiddenError,
+  hasRole,
+  requireRole,
+  resolverFromBearer,
+  type Identity,
+} from "./auth.js";
 import { createQueryServer } from "./server.js";
 
 const ISSUER = "https://idp.example.test/realms/monitor";
@@ -86,4 +94,19 @@ test("the server answers 401 without a token and reads data only with a valid on
     await new Promise<void>((resolve) => server.close(() => resolve()));
   }
   assert.deepEqual(rows, ["tenant-a"]);
+});
+
+test("an operator passes the operator check, a manager does not (R6)", () => {
+  const operator: Identity = { tenantId: "tenant-a", roles: ["operator"] };
+  const manager: Identity = { tenantId: "tenant-a", roles: ["manager"] };
+  assert.equal(hasRole(operator, "operator"), true);
+  assert.equal(hasRole(manager, "operator"), false);
+  assert.doesNotThrow(() => requireRole(operator, "operator"));
+  assert.throws(() => requireRole(manager, "operator"), ForbiddenError);
+});
+
+test("a caller with no roles is refused every role-gated action", () => {
+  const nobody: Identity = { tenantId: "tenant-a", roles: [] };
+  assert.throws(() => requireRole(nobody, "operator"), ForbiddenError);
+  assert.throws(() => requireRole(nobody, "manager"), ForbiddenError);
 });
