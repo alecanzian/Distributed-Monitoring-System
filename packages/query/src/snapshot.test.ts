@@ -22,7 +22,9 @@ test("the tenant and machine are bound as parameters, never written into the SQL
 test("keeps the latest sample per metric and binds the window in order", () => {
   const { text, values } = buildSnapshotQuery(base);
   assert.match(text, /DISTINCT ON \(metric\)/);
-  assert.match(text, /ORDER BY metric, event_time DESC/);
+  assert.match(text, /ORDER BY metric, window_start DESC/);
+  assert.match(text, /FROM summaries/);
+  assert.doesNotMatch(text, /FROM samples/);
   assert.deepEqual(values.slice(2), [new Date(0).toISOString(), new Date(60_000).toISOString()]);
 });
 
