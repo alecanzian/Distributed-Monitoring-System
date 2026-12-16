@@ -15,6 +15,6 @@ It writes one JSON batch per line to stdout. Settings come from environment vari
 | `SIM_SEED` | `42` | same seed, same output |
 
 ```sh
-pnpm -r build
+npm run build
 SIM_MACHINES=5 SIM_TICKS=2 node packages/simulator/dist/cli.js
 ```

@@ -18,15 +18,15 @@ More components (agent, aggregator, collector, UI) will be added step by step.
 ## Requirements
 
 - Node.js 22 (see `.nvmrc`)
-- pnpm 10 (`corepack enable` activates the version pinned in `package.json`)
+- npm 10 (ships with Node 22)
 - Docker, for the local environment
 
 ## Development
 
 ```sh
-pnpm install
-pnpm build
-pnpm test
+npm install
+npm run build
+npm test
 ```
 
 Generate a sample run without any machines:
