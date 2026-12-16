@@ -1,5 +1,7 @@
 # Distributed-Monitoring-System
 
+[![CI](https://github.com/alecanzian/Distributed-Monitoring-System/actions/workflows/ci.yml/badge.svg)](https://github.com/alecanzian/Distributed-Monitoring-System/actions/workflows/ci.yml)
+
 A distributed monitoring system that gives a whole-system view of infrastructure health. Each site collects metrics from its machines and sends summaries over an unreliable link to a central collector. The central side stores them per tenant, serves a tenant-isolated query API and a web UI, streams live updates, and fires alerts from rules that operators define.
 
 Status: the local environment runs end to end (collection, storage, history, latest values, live stream, alerts). Production deployment is not built yet. See the open items at the end.
