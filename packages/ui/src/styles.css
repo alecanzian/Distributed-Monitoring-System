@@ -225,3 +225,18 @@ td.num {
   border-radius: 2px;
   background: var(--swatch);
 }
+
+.bar-head {
+  width: 30%;
+}
+
+.bar-cell {
+  width: 30%;
+}
+
+.bar {
+  height: 8px;
+  min-width: 2px;
+  border-radius: 4px;
+  background: var(--accent);
+}

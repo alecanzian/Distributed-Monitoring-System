@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from "react";
 import type { ApiClient, ApiResult, FailureReason } from "./client.js";
 import { formatTime } from "./chart.js";
-import { sortByMetric } from "./drilldown.js";
+import { barPercent, sortByMetric, valueRange } from "./drilldown.js";
 import type { HistoryRow } from "./series.js";
 
 const WINDOW_MS = 6 * 60 * 60 * 1000;
@@ -36,36 +36,46 @@ export function DrillDown({ client }: { client: ApiClient }) {
     setView(result.ok ? { kind: "ready", rows: sortByMetric(result.data) } : { kind: "failed", message: MESSAGES[result.reason] });
   }
 
+  const range = view.kind === "ready" ? valueRange(view.rows) : null;
+
   return (
-    <section>
-      <form onSubmit={submit}>
+    <section className="card">
+      <form onSubmit={submit} className="toolbar">
         <label>
           Machine
           <input value={machine} onChange={(event) => setMachine(event.target.value)} />
         </label>
-        <button type="submit" disabled={view.kind === "loading"}>
+        <button type="submit" className="primary" disabled={view.kind === "loading"}>
           Show latest values
         </button>
       </form>
 
-      {view.kind === "loading" && <p>Loading…</p>}
-      {view.kind === "failed" && <p role="alert">{view.message}</p>}
-      {view.kind === "ready" && view.rows.length === 0 && <p>No data for this machine in the last six hours.</p>}
-      {view.kind === "ready" && view.rows.length > 0 && (
+      {view.kind === "loading" && <p className="muted">Loading…</p>}
+      {view.kind === "failed" && <p role="alert" className="error-text">{view.message}</p>}
+      {view.kind === "ready" && view.rows.length === 0 && (
+        <p className="empty">No data for this machine in the last six hours.</p>
+      )}
+      {view.kind === "ready" && range !== null && (
         <table>
           <thead>
             <tr>
               <th>Metric</th>
               <th>Latest value</th>
+              <th className="bar-head">Relative to this machine</th>
               <th>Window</th>
+              <th>Quality</th>
             </tr>
           </thead>
           <tbody>
             {view.rows.map((r) => (
               <tr key={r.metric}>
                 <td>{r.metric}</td>
-                <td>{r.value.toFixed(2)}</td>
-                <td>{formatTime(Date.parse(r.event_time))}</td>
+                <td className="num">{r.value.toFixed(2)}</td>
+                <td className="bar-cell">
+                  <div className="bar" style={{ width: `${barPercent(r.value, range.min, range.max)}%` }} />
+                </td>
+                <td className="muted">{formatTime(Date.parse(r.event_time))}</td>
+                <td className="muted">{r.quality}</td>
               </tr>
             ))}
           </tbody>
