@@ -1,5 +1,10 @@
-import type { BuiltQuery } from "./history.js";
 import type { FiredAlert } from "./alert-firing.js";
+
+/** A parameterised statement and its values. The database client takes these two. */
+export interface SqlQuery {
+  text: string;
+  values: unknown[];
+}
 
 /** Largest number of alerts one insert may carry. Bigger sets are split by the caller. */
 export const MAX_ALERTS_PER_INSERT = 500;
@@ -17,7 +22,7 @@ export interface StoreAlertsRequest {
  * rule, machine and window makes the second insert a no-op, so an alert never fires twice.
  * Every value is a bound parameter.
  */
-export function buildStoreAlertsQuery(request: StoreAlertsRequest): BuiltQuery {
+export function buildStoreAlertsQuery(request: StoreAlertsRequest): SqlQuery {
   if (request.tenantId.length === 0) throw new RangeError("tenantId is required");
   if (request.alerts.length === 0) throw new RangeError("at least one alert is required");
   if (request.alerts.length > MAX_ALERTS_PER_INSERT) {

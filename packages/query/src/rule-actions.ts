@@ -1,5 +1,5 @@
 import type { BuiltQuery } from "./history.js";
-import { parseRule } from "./alert-rules.js";
+import { parseRule } from "@monitor/alerting";
 
 export interface CreateRuleRequest {
   /** Taken from the caller's verified identity, never from the URL alone (R5). */

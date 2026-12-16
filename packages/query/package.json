@@ -11,6 +11,7 @@
     "dev-token": "node dist/dev-token-cli.js"
   },
   "dependencies": {
+    "@monitor/alerting": "*",
     "@monitor/contracts": "*",
     "pg": "^8.11.0",
     "jose": "^5.9.0"
