@@ -1,5 +1,9 @@
-# Local environment. Production uses the same images with different environment values.
+# Local environment. Production uses the same image with different environment values.
 name: monitor-local
+
+x-app-build: &app-build
+  context: ../..
+  dockerfile: deploy/docker/simulator.Dockerfile
 
 services:
   # Dev-only credentials. Production gets them from a secret manager.
@@ -28,18 +32,40 @@ services:
     volumes:
       - central-nats-data:/data
 
-  simulator-site-1:
-    build:
-      context: ../..
-      dockerfile: deploy/docker/simulator.Dockerfile
+  # Site pipeline: the simulator's batches are summarized by the site runner and sent to NATS.
+  # The outbox volume keeps unconfirmed data across restarts.
+  site-1:
+    build: *app-build
+    entrypoint: ["sh", "-c", "node packages/simulator/dist/cli.js | node packages/aggregator/dist/cli.js"]
     environment:
       SIM_TENANT_ID: tenant-a
       SIM_SITE_ID: site-1
       SIM_MACHINES: "10"
       SIM_TICKS: "6"
+      SITE_ID: site-1
+      NATS_URL: nats://central-nats:4222
+      OUTBOX_PATH: /data/outbox.db
+    volumes:
+      - site-1-outbox:/data
     depends_on:
-      - central-nats
+      central-nats:
+        condition: service_started
+
+  # Collector: consumes the MONITOR stream and stores summaries in TimescaleDB.
+  collector:
+    build: *app-build
+    entrypoint: ["node", "packages/collector/dist/main.js"]
+    environment:
+      DATABASE_URL: postgresql://monitor:monitor-dev@central-timescaledb:5432/monitor
+      NATS_URL: nats://central-nats:4222
+      COLLECTOR_NAME: collector
+    depends_on:
+      central-timescaledb:
+        condition: service_healthy
+      central-nats:
+        condition: service_started
 
 volumes:
   central-timescaledb-data:
   central-nats-data:
+  site-1-outbox:
