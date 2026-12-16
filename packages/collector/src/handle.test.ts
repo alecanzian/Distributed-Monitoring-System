@@ -82,3 +82,25 @@ test("never acknowledges a message that was not stored", async () => {
   await handleMessage(msg, db);
   assert.equal(settled.includes("ack"), false);
 });
+
+test("the after-store step runs once the batch is stored, and the message is acknowledged after it", async () => {
+  const { msg, settled } = fakeMessage(SUBJECT, validBody);
+  const { db, calls } = fakeDb();
+  const seen: string[] = [];
+  const outcome = await handleMessage(msg, db, async (batch) => {
+    seen.push(`${batch.batch_id}:stored-calls=${calls.length}`);
+  });
+  assert.equal(outcome, "stored");
+  assert.deepEqual(seen, ["site-1-0001:stored-calls=1"]);
+  assert.deepEqual(settled, ["ack"]);
+});
+
+test("a failing after-store step leaves the message unacknowledged, so it is redelivered", async () => {
+  const { msg, settled } = fakeMessage(SUBJECT, validBody);
+  const { db } = fakeDb();
+  const outcome = await handleMessage(msg, db, async () => {
+    throw new Error("rule read failed");
+  });
+  assert.equal(outcome, "retry");
+  assert.deepEqual(settled, ["nak"]);
+});

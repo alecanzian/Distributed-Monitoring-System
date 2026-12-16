@@ -1,3 +1,4 @@
+import type { SummaryBatch } from "@monitor/contracts";
 import { ingestSummaries } from "./ingest.js";
 import { storeSummaries, type Queryable } from "./store.js";
 
@@ -17,8 +18,14 @@ export type HandleOutcome = "stored" | "rejected" | "retry";
  * - Invalid messages are terminated: sending them again would not make them valid.
  * - Valid messages are acknowledged only after their rows are stored.
  * - If storing fails, the message is negatively acknowledged, so JetStream redelivers it. Nothing is lost.
+ * - The optional afterStore step runs once the batch is stored. If it fails, the message is redelivered
+ *   like a storage failure: the summaries are skipped as stored, and the alerts by their unique key.
  */
-export async function handleMessage(msg: IncomingMessage, db: Queryable): Promise<HandleOutcome> {
+export async function handleMessage(
+  msg: IncomingMessage,
+  db: Queryable,
+  afterStore?: (batch: SummaryBatch) => Promise<unknown>,
+): Promise<HandleOutcome> {
   const body = new TextDecoder().decode(msg.data);
   const result = ingestSummaries(msg.subject, body);
 
@@ -29,6 +36,7 @@ export async function handleMessage(msg: IncomingMessage, db: Queryable): Promis
 
   try {
     await storeSummaries(db, result.batch);
+    if (afterStore !== undefined) await afterStore(result.batch);
   } catch {
     msg.nak();
     return "retry";

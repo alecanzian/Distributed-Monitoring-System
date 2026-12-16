@@ -1,5 +1,7 @@
 import { connect, type NatsConnection } from "@nats-io/transport-node";
 import { AckPolicy, jetstream, jetstreamManager } from "@nats-io/jetstream";
+import type { SummaryBatch } from "@monitor/contracts";
+import { fireAlertsForBatch } from "./alert-pipeline.js";
 import { handleMessage, type IncomingMessage } from "./handle.js";
 import type { Queryable } from "./store.js";
 
@@ -59,12 +61,17 @@ function toIncoming(m: RawMessage): IncomingMessage {
  * Reads messages from the stream and settles each one through handleMessage.
  * Runs until the connection is closed.
  */
-export async function consume(nc: NatsConnection, db: Queryable, name = CONSUMER_NAME): Promise<void> {
+export async function consume(
+  nc: NatsConnection,
+  db: Queryable,
+  name = CONSUMER_NAME,
+  afterStore?: (batch: SummaryBatch) => Promise<unknown>,
+): Promise<void> {
   const js = jetstream(nc);
   const consumer = await js.consumers.get(STREAM_NAME, name);
   const messages = await consumer.consume();
   for await (const message of messages) {
-    await handleMessage(toIncoming(message), db);
+    await handleMessage(toIncoming(message), db, afterStore);
   }
 }
 
@@ -83,5 +90,6 @@ export async function startCollector(
     reconnectTimeWait: 2000,
   });
   await ensureConsumer(nc);
-  return { nc, done: consume(nc, db) };
+  // Alerts are evaluated after each batch is stored, so every running collector fires them.
+  return { nc, done: consume(nc, db, CONSUMER_NAME, (batch) => fireAlertsForBatch(db, batch)) };
 }
