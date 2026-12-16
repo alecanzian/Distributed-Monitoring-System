@@ -1,5 +1,6 @@
 import { StrictMode, useMemo, useState, useSyncExternalStore } from "react";
 import { createRoot } from "react-dom/client";
+import { AlertsPanel } from "./AlertsPanel.js";
 import { createApiClient } from "./client.js";
 import { DrillDown } from "./DrillDown.js";
 import { HistoryChart } from "./HistoryChart.js";
@@ -13,7 +14,7 @@ const tokens = createTokenStore();
 function App() {
   const token = useSyncExternalStore(tokens.subscribe, tokens.get, () => null);
   const client = useMemo(() => createApiClient({ baseUrl: "/api", getToken: tokens.get }), []);
-  const [tab, setTab] = useState<"history" | "machine" | "live">("history");
+  const [tab, setTab] = useState<"history" | "machine" | "live" | "alerts">("history");
 
   if (token === null) {
     return (
@@ -34,11 +35,15 @@ function App() {
         </button>{" "}
         <button type="button" aria-pressed={tab === "live"} onClick={() => setTab("live")}>
           Live
+        </button>{" "}
+        <button type="button" aria-pressed={tab === "alerts"} onClick={() => setTab("alerts")}>
+          Alerts
         </button>
       </nav>
       {tab === "history" && <HistoryChart client={client} />}
       {tab === "machine" && <DrillDown client={client} />}
       {tab === "live" && <LivePanel client={client} />}
+      {tab === "alerts" && <AlertsPanel client={client} />}
     </main>
   );
 }
