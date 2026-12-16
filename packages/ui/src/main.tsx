@@ -6,6 +6,7 @@ import { HistoryChart } from "./HistoryChart.js";
 import { LivePanel } from "./LivePanel.js";
 import { TokenForm } from "./TokenForm.js";
 import { createTokenStore } from "./token.js";
+import "./styles.css";
 
 const tokens = createTokenStore();
 
@@ -14,11 +15,17 @@ function App() {
   const client = useMemo(() => createApiClient({ baseUrl: "/api", getToken: tokens.get }), []);
   const [tab, setTab] = useState<"history" | "machine" | "live">("history");
 
-  if (token === null) return <TokenForm store={tokens} />;
+  if (token === null) {
+    return (
+      <main className="shell">
+        <TokenForm store={tokens} />
+      </main>
+    );
+  }
 
   return (
-    <>
-      <nav>
+    <main className="shell">
+      <nav className="tabs">
         <button type="button" aria-pressed={tab === "history"} onClick={() => setTab("history")}>
           History
         </button>{" "}
@@ -32,7 +39,7 @@ function App() {
       {tab === "history" && <HistoryChart client={client} />}
       {tab === "machine" && <DrillDown client={client} />}
       {tab === "live" && <LivePanel client={client} />}
-    </>
+    </main>
   );
 }
 
