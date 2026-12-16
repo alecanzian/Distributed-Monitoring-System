@@ -1,3 +1,4 @@
+import { fileURLToPath } from "node:url";
 import { ensureDevKeys, issueDevToken } from "./dev-token.js";
 import { ROLES, type Role } from "./auth.js";
 
@@ -22,7 +23,7 @@ async function main(): Promise<void> {
   const role = option("role", "operator") as Role;
   if (!(ROLES as readonly string[]).includes(role)) throw new Error(`--role must be one of ${ROLES.join(", ")}`);
 
-  const keys = await ensureDevKeys(process.env.DEV_KEY_DIR ?? "deploy/dev/keys");
+  const keys = await ensureDevKeys(process.env.DEV_KEY_DIR ?? fileURLToPath(new URL("../../../deploy/dev/keys", import.meta.url)));
   const token = await issueDevToken({
     privateKeyPem: keys.privateKeyPem,
     issuer: process.env.JWT_ISSUER ?? "monitor-dev",
