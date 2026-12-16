@@ -57,3 +57,47 @@ export function extentOf(series: readonly MetricSeries[]): Extent | null {
 export function formatTime(t: number): string {
   return `${new Date(t).toISOString().slice(11, 16)} UTC`;
 }
+
+/** The drawing area of a chart, in SVG units. */
+export interface Plot {
+  width: number;
+  height: number;
+}
+
+/**
+ * Places one time and value inside an extent shared by every drawn series, so equal
+ * values sit at the same height. A flat extent sits in the middle of the area.
+ */
+export function placePoint(t: number, v: number, extent: Extent, plot: Plot): { x: number; y: number } {
+  const x =
+    extent.maxT === extent.minT ? plot.width / 2 : ((t - extent.minT) / (extent.maxT - extent.minT)) * plot.width;
+  const y =
+    extent.maxV === extent.minV
+      ? plot.height / 2
+      : plot.height - ((v - extent.minV) / (extent.maxV - extent.minV)) * plot.height;
+  return { x, y };
+}
+
+/** A series as an SVG points string, scaled to the shared extent. */
+export function plotPoints(points: readonly Point[], extent: Extent, plot: Plot): string {
+  return points
+    .map((p) => {
+      const { x, y } = placePoint(p.t, p.value, extent, plot);
+      return `${x.toFixed(1)},${y.toFixed(1)}`;
+    })
+    .join(" ");
+}
+
+/** Evenly spaced values from the minimum to the maximum, both included. */
+export function valueTicks(minV: number, maxV: number, count: number): number[] {
+  if (!Number.isInteger(count) || count < 2) throw new RangeError("a chart needs at least two ticks");
+  if (!Number.isFinite(minV) || !Number.isFinite(maxV)) throw new RangeError("tick bounds must be finite");
+  if (maxV === minV) return [minV];
+  const step = (maxV - minV) / (count - 1);
+  return Array.from({ length: count }, (_, i) => minV + i * step);
+}
+
+/** Three times across the extent: its start, its middle and its end. */
+export function timeTicks(extent: Extent): number[] {
+  return [extent.minT, (extent.minT + extent.maxT) / 2, extent.maxT];
+}

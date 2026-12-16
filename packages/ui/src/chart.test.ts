@@ -1,6 +1,6 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { extentOf, formatTime, scalePoints } from "./chart.js";
+import { extentOf, formatTime, placePoint, plotPoints, scalePoints, timeTicks, valueTicks } from "./chart.js";
 
 const parse = (s: string) => s.split(" ").map((pair) => pair.split(",").map(Number) as [number, number]);
 
@@ -74,4 +74,29 @@ test("finds the time and value range across series", () => {
 
 test("formats times as UTC hours and minutes", () => {
   assert.equal(formatTime(Date.parse("2026-01-01T13:05:00Z")), "13:05 UTC");
+});
+
+test("series share one scale, so equal values sit at the same height", () => {
+  const extent = { minT: 0, maxT: 100, minV: 0, maxV: 100 };
+  const plot = { width: 200, height: 100 };
+  assert.equal(plotPoints([{ t: 0, value: 50 }], extent, plot), "0.0,50.0");
+  assert.equal(plotPoints([{ t: 100, value: 50 }], extent, plot), "200.0,50.0");
+});
+
+test("a flat shared extent sits in the middle of the plot", () => {
+  const extent = { minT: 5, maxT: 5, minV: 7, maxV: 7 };
+  assert.deepEqual(placePoint(5, 7, extent, { width: 100, height: 40 }), { x: 50, y: 20 });
+});
+
+test("value ticks are evenly spaced and include both ends", () => {
+  assert.deepEqual(valueTicks(0, 100, 5), [0, 25, 50, 75, 100]);
+});
+
+test("a flat range has one value tick, and fewer than two ticks is refused", () => {
+  assert.deepEqual(valueTicks(5, 5, 4), [5]);
+  assert.throws(() => valueTicks(0, 10, 1), RangeError);
+});
+
+test("time ticks are the start, the middle and the end", () => {
+  assert.deepEqual(timeTicks({ minT: 0, maxT: 60, minV: 0, maxV: 0 }), [0, 30, 60]);
 });

@@ -1,6 +1,6 @@
-import { useState, type FormEvent } from "react";
+import { useState, type CSSProperties, type FormEvent } from "react";
 import type { ApiClient, ApiResult, FailureReason } from "./client.js";
-import { extentOf, formatTime, scalePoints } from "./chart.js";
+import { extentOf, formatTime, placePoint, plotPoints, timeTicks, valueTicks } from "./chart.js";
 import { toSeries, type HistoryRow, type MetricSeries } from "./series.js";
 
 const WINDOWS = {
@@ -12,6 +12,7 @@ type WindowLabel = keyof typeof WINDOWS;
 const WIDTH = 640;
 const HEIGHT = 240;
 const LABEL_SPACE = 24;
+const PLOT = { width: WIDTH, height: HEIGHT };
 const COLORS = ["#2563eb", "#dc2626", "#16a34a", "#9333ea", "#ea580c", "#0891b2"];
 
 type View =
@@ -105,7 +106,7 @@ export function HistoryChart({ client }: { client: ApiClient }) {
           <fieldset>
             <legend>Metrics</legend>
             {series.map((s, i) => (
-              <label key={s.metric} style={{ color: colorOf(i), display: "inline-block", marginRight: 12 }}>
+              <label key={s.metric} className="legend-item" style={{ "--swatch": colorOf(i) } as CSSProperties}>
                 <input type="checkbox" checked={selected.includes(s.metric)} onChange={() => toggle(s.metric)} />
                 {s.metric}
               </label>
@@ -122,29 +123,40 @@ export function HistoryChart({ client }: { client: ApiClient }) {
               role="img"
               aria-label="Metric history"
             >
+              {valueTicks(extent.minV, extent.maxV, 5).map((v) => {
+                const y = placePoint(extent.minT, v, extent, PLOT).y;
+                return (
+                  <g key={`value-${v}`}>
+                    <line x1={0} x2={WIDTH} y1={y} y2={y} className="grid" />
+                    <text x={4} y={Math.max(11, y - 4)} className="axis-label">
+                      {v.toFixed(2)}
+                    </text>
+                  </g>
+                );
+              })}
+              {timeTicks(extent).map((t, i) => {
+                const x = placePoint(t, extent.minV, extent, PLOT).x;
+                const anchor = i === 0 ? "start" : i === 2 ? "end" : "middle";
+                return (
+                  <g key={`time-${t}`}>
+                    <line x1={x} x2={x} y1={0} y2={HEIGHT} className="grid" />
+                    <text x={x} y={HEIGHT + 16} textAnchor={anchor} className="axis-label">
+                      {formatTime(t)}
+                    </text>
+                  </g>
+                );
+              })}
               {series.map((s, i) =>
                 selected.includes(s.metric) ? (
                   <polyline
                     key={s.metric}
-                    points={scalePoints(s.points, WIDTH, HEIGHT)}
+                    points={plotPoints(s.points, extent, PLOT)}
                     fill="none"
                     stroke={colorOf(i)}
                     strokeWidth={2}
                   />
                 ) : null,
               )}
-              <text x={4} y={12} fontSize={11}>
-                {extent.maxV.toFixed(2)}
-              </text>
-              <text x={4} y={HEIGHT - 4} fontSize={11}>
-                {extent.minV.toFixed(2)}
-              </text>
-              <text x={4} y={HEIGHT + 16} fontSize={11}>
-                {formatTime(extent.minT)}
-              </text>
-              <text x={WIDTH - 4} y={HEIGHT + 16} fontSize={11} textAnchor="end">
-                {formatTime(extent.maxT)}
-              </text>
             </svg>
           )}
         </>
