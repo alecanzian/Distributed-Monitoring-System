@@ -1,6 +1,15 @@
 import { useState, type CSSProperties, type FormEvent } from "react";
 import type { ApiClient, ApiResult, FailureReason } from "./client.js";
-import { extentOf, formatTime, placePoint, plotPoints, timeTicks, valueTicks } from "./chart.js";
+import {
+  extentOf,
+  formatTime,
+  nearestPoints,
+  placePoint,
+  plotPoints,
+  timeAt,
+  timeTicks,
+  valueTicks,
+} from "./chart.js";
 import { toSeries, type HistoryRow, type MetricSeries } from "./series.js";
 
 const WINDOWS = {
@@ -37,6 +46,7 @@ export function HistoryChart({ client }: { client: ApiClient }) {
   const [windowLabel, setWindowLabel] = useState<WindowLabel>("1 hour");
   const [view, setView] = useState<View>({ kind: "idle" });
   const [selected, setSelected] = useState<string[]>([]);
+  const [hoverT, setHoverT] = useState<number | null>(null);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -122,6 +132,12 @@ export function HistoryChart({ client }: { client: ApiClient }) {
               viewBox={`0 0 ${WIDTH} ${HEIGHT + LABEL_SPACE}`}
               role="img"
               aria-label="Metric history"
+              onMouseMove={(event) => {
+                const box = event.currentTarget.getBoundingClientRect();
+                const x = ((event.clientX - box.left) / box.width) * WIDTH;
+                setHoverT(timeAt(extent, x, PLOT));
+              }}
+              onMouseLeave={() => setHoverT(null)}
             >
               {valueTicks(extent.minV, extent.maxV, 5).map((v) => {
                 const y = placePoint(extent.minT, v, extent, PLOT).y;
@@ -146,6 +162,15 @@ export function HistoryChart({ client }: { client: ApiClient }) {
                   </g>
                 );
               })}
+              {hoverT !== null && (
+                <line
+                  x1={placePoint(hoverT, extent.minV, extent, PLOT).x}
+                  x2={placePoint(hoverT, extent.minV, extent, PLOT).x}
+                  y1={0}
+                  y2={HEIGHT}
+                  style={{ stroke: "var(--muted)", strokeDasharray: "4 3" }}
+                />
+              )}
               {series.map((s, i) =>
                 selected.includes(s.metric) ? (
                   <polyline
@@ -158,6 +183,16 @@ export function HistoryChart({ client }: { client: ApiClient }) {
                 ) : null,
               )}
             </svg>
+          )}
+          {hoverT !== null && extent !== null && shown.length > 0 && (
+            <p className="readout" aria-live="off">
+              {formatTime(hoverT)}:{" "}
+              {nearestPoints(shown, hoverT).map((r) => (
+                <span key={r.metric} className="readout-item" style={{ "--swatch": colorOf(series.findIndex((s) => s.metric === r.metric)) } as CSSProperties}>
+                  {r.metric} {r.point.value.toFixed(2)}
+                </span>
+              ))}
+            </p>
           )}
         </>
       )}

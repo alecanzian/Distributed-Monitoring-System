@@ -101,3 +101,23 @@ export function valueTicks(minV: number, maxV: number, count: number): number[] 
 export function timeTicks(extent: Extent): number[] {
   return [extent.minT, (extent.minT + extent.maxT) / 2, extent.maxT];
 }
+
+/** The time under a horizontal position of the plot, clamped to the extent. */
+export function timeAt(extent: Extent, x: number, plot: Plot): number {
+  if (!Number.isFinite(plot.width) || plot.width <= 0) throw new RangeError("chart width must be positive");
+  const fraction = Math.min(1, Math.max(0, x / plot.width));
+  return extent.minT + fraction * (extent.maxT - extent.minT);
+}
+
+/** For each series with points, the point whose time is closest to t. */
+export function nearestPoints(series: readonly MetricSeries[], t: number): { metric: string; point: Point }[] {
+  const result: { metric: string; point: Point }[] = [];
+  for (const s of series) {
+    let best: Point | undefined;
+    for (const p of s.points) {
+      if (best === undefined || Math.abs(p.t - t) < Math.abs(best.t - t)) best = p;
+    }
+    if (best !== undefined) result.push({ metric: s.metric, point: best });
+  }
+  return result;
+}

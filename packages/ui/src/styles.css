@@ -205,3 +205,23 @@ td.num {
   font-size: 11px;
   fill: var(--muted);
 }
+
+.readout {
+  color: var(--muted);
+  font-variant-numeric: tabular-nums;
+}
+
+.readout-item {
+  margin-right: 14px;
+  color: var(--text);
+}
+
+.readout-item::before {
+  content: "";
+  display: inline-block;
+  width: 8px;
+  height: 8px;
+  margin-right: 6px;
+  border-radius: 2px;
+  background: var(--swatch);
+}

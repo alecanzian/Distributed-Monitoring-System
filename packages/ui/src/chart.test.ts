@@ -1,6 +1,16 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { extentOf, formatTime, placePoint, plotPoints, scalePoints, timeTicks, valueTicks } from "./chart.js";
+import {
+  extentOf,
+  formatTime,
+  nearestPoints,
+  placePoint,
+  plotPoints,
+  scalePoints,
+  timeAt,
+  timeTicks,
+  valueTicks,
+} from "./chart.js";
 
 const parse = (s: string) => s.split(" ").map((pair) => pair.split(",").map(Number) as [number, number]);
 
@@ -99,4 +109,26 @@ test("a flat range has one value tick, and fewer than two ticks is refused", () 
 
 test("time ticks are the start, the middle and the end", () => {
   assert.deepEqual(timeTicks({ minT: 0, maxT: 60, minV: 0, maxV: 0 }), [0, 30, 60]);
+});
+
+test("the time under the cursor is scaled and clamped to the extent", () => {
+  const extent = { minT: 0, maxT: 100, minV: 0, maxV: 0 };
+  assert.equal(timeAt(extent, 50, { width: 200, height: 10 }), 25);
+  assert.equal(timeAt(extent, -10, { width: 200, height: 10 }), 0);
+  assert.equal(timeAt(extent, 500, { width: 200, height: 10 }), 100);
+});
+
+test("the nearest point of each series is picked, and an empty series is skipped", () => {
+  const series = [
+    {
+      metric: "a",
+      points: [
+        { t: 0, value: 1 },
+        { t: 60, value: 2 },
+        { t: 120, value: 3 },
+      ],
+    },
+    { metric: "b", points: [] },
+  ];
+  assert.deepEqual(nearestPoints(series, 70), [{ metric: "a", point: { t: 60, value: 2 } }]);
 });
