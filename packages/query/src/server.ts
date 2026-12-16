@@ -1,5 +1,6 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { buildAcknowledgeQuery } from "./alert-actions.js";
+import { buildCreateRuleQuery } from "./rule-actions.js";
 import { ForbiddenError, requireRole, type Identity } from "./auth.js";
 import { buildHistoryQuery, type BuiltQuery } from "./history.js";
 import { buildSnapshotQuery } from "./snapshot.js";
@@ -59,28 +60,57 @@ const readRoutes: Record<string, Builder> = {
     }),
 };
 
+/** Largest request body a write route accepts. A rule is a few dozen bytes. */
+const MAX_BODY_BYTES = 4096;
+
 /**
- * Acknowledges one alert. Operators only: the role is checked before any query runs.
- * The tenant and actor come from the verified identity, so a tenant in the URL is ignored.
+ * Checks that the caller is an authenticated operator. Sends 404 when write routes are not
+ * configured, 401 for no valid caller and 403 for a caller without the operator role, and
+ * returns null in each of those cases. The role is checked before any query runs.
  */
-async function acknowledge(
-  req: IncomingMessage,
-  res: ServerResponse,
-  url: URL,
-  options: ServerOptions,
-): Promise<void> {
-  if (req.method !== "POST") return send(res, 405, { error: "method not allowed" });
-  if (options.resolveIdentity === undefined) return send(res, 404, { error: "not found" });
-
+async function requireOperator(req: IncomingMessage, res: ServerResponse, options: ServerOptions): Promise<Identity | null> {
+  if (options.resolveIdentity === undefined) {
+    send(res, 404, { error: "not found" });
+    return null;
+  }
   const identity = await options.resolveIdentity(req);
-  if (identity === null || identity.tenantId.length === 0) return send(res, 401, { error: "unauthenticated" });
-
+  if (identity === null || identity.tenantId.length === 0) {
+    send(res, 401, { error: "unauthenticated" });
+    return null;
+  }
   try {
     requireRole(identity, "operator");
   } catch (error) {
-    if (error instanceof ForbiddenError) return send(res, 403, { error: "forbidden" });
+    if (error instanceof ForbiddenError) {
+      send(res, 403, { error: "forbidden" });
+      return null;
+    }
     throw error;
   }
+  return identity;
+}
+
+/** Reads the whole body, or returns null when it is larger than the limit. */
+async function readBody(req: IncomingMessage, limit: number): Promise<string | null> {
+  const chunks: Buffer[] = [];
+  let size = 0;
+  for await (const chunk of req) {
+    const buffer = chunk as Buffer;
+    size += buffer.length;
+    if (size > limit) return null;
+    chunks.push(buffer);
+  }
+  return Buffer.concat(chunks).toString("utf8");
+}
+
+/**
+ * Acknowledges one alert. Operators only. The tenant and actor come from the verified identity,
+ * so a tenant in the URL is ignored.
+ */
+async function acknowledge(req: IncomingMessage, res: ServerResponse, url: URL, options: ServerOptions): Promise<void> {
+  if (req.method !== "POST") return send(res, 405, { error: "method not allowed" });
+  const identity = await requireOperator(req, res, options);
+  if (identity === null) return;
 
   let query: BuiltQuery;
   try {
@@ -99,9 +129,39 @@ async function acknowledge(
   return send(res, 200, { alert });
 }
 
+/** Stores one alert rule for the caller's tenant. Operators only. The tenant never comes from the body. */
+async function createRule(req: IncomingMessage, res: ServerResponse, options: ServerOptions): Promise<void> {
+  if (req.method !== "POST") return send(res, 405, { error: "method not allowed" });
+  const identity = await requireOperator(req, res, options);
+  if (identity === null) return;
+
+  const body = await readBody(req, MAX_BODY_BYTES);
+  if (body === null) return send(res, 413, { error: "body too large" });
+
+  let rule: unknown;
+  try {
+    rule = JSON.parse(body);
+  } catch {
+    return send(res, 400, { error: "body must be JSON" });
+  }
+
+  let query: BuiltQuery;
+  try {
+    query = buildCreateRuleQuery({ tenantId: identity.tenantId, rule });
+  } catch (error) {
+    if (error instanceof RangeError) return send(res, 400, { error: error.message });
+    throw error;
+  }
+
+  const [created] = await options.source.rows(query.text, query.values);
+  if (created === undefined) return send(res, 500, { error: "internal error" });
+  return send(res, 201, { rule: created });
+}
+
 async function route(req: IncomingMessage, res: ServerResponse, options: ServerOptions): Promise<void> {
   const url = new URL(req.url ?? "/", "http://localhost");
   if (url.pathname === "/alerts/acknowledge") return acknowledge(req, res, url, options);
+  if (url.pathname === "/alerts/rules") return createRule(req, res, options);
   if (req.method !== "GET") return send(res, 405, { error: "method not allowed" });
 
   if (url.pathname === "/healthz") return send(res, 200, { status: "ok" });
