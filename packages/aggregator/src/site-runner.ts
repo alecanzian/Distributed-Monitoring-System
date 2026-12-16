@@ -1,4 +1,4 @@
-import { SummaryBatch, type Sample } from "@monitor/contracts";
+import type { Sample } from "@monitor/contracts";
 import type { Outbox } from "./outbox.js";
 import type { Envelope } from "./transport.js";
 import { toSummaryBatches } from "./summary-batch.js";
@@ -50,4 +50,3 @@ export function queueSummaries(
   return queued;
 }
 
-export { SummaryBatch };
