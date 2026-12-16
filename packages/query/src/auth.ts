@@ -30,11 +30,12 @@ const ROLES_CLAIM = "roles";
  */
 export function createTokenVerifier(options: VerifierOptions): (token: string) => Promise<Identity> {
   return async (token: string): Promise<Identity> => {
-    const { payload } = await jwtVerify(token, options.key, {
-      issuer: options.issuer,
-      audience: options.audience,
-      algorithms: ["RS256"],
-    });
+    const checks = { issuer: options.issuer, audience: options.audience, algorithms: ["RS256"] };
+    // jose has separate overloads for a fixed key and a key lookup, so each is called on its own.
+    const { payload } =
+      typeof options.key === "function"
+        ? await jwtVerify(token, options.key, checks)
+        : await jwtVerify(token, options.key, checks);
 
     const tenant = payload[TENANT_CLAIM];
     if (typeof tenant !== "string" || tenant.length === 0) {
