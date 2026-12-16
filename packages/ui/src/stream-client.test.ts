@@ -128,3 +128,33 @@ test("stopping the stream aborts it and reports nothing afterwards", async () =>
   assert.equal(signal?.aborted, true);
   assert.deepEqual(closed, []);
 });
+
+test("reports open once the server accepts the stream, before any event", async () => {
+  const fetchImpl = (async () => new Response(bodyOf(": keep-alive\n\n"), { status: 200 })) as typeof fetch;
+
+  const opened: string[] = [];
+  const { handlers, closed, ended } = recorder();
+  createApiClient({ baseUrl: "/api", getToken: () => "tok-1", fetchImpl }).stream(
+    { machine: "m1" },
+    { ...handlers, onOpen: () => opened.push("open") },
+  );
+  await ended();
+
+  assert.deepEqual(opened, ["open"]);
+  assert.deepEqual(closed, ["closed"]);
+});
+
+test("does not report open when the server refuses the stream", async () => {
+  const fetchImpl = (async () => new Response(null, { status: 401 })) as typeof fetch;
+
+  const opened: string[] = [];
+  const { handlers, closed, ended } = recorder();
+  createApiClient({ baseUrl: "/api", getToken: () => "tok-1", fetchImpl }).stream(
+    { machine: "m1" },
+    { ...handlers, onOpen: () => opened.push("open") },
+  );
+  await ended();
+
+  assert.deepEqual(opened, []);
+  assert.deepEqual(closed, ["unauthenticated"]);
+});

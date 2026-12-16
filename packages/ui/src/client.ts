@@ -18,6 +18,8 @@ export interface StreamEvent {
 }
 
 export interface StreamHandlers {
+  /** Called once the server has accepted the stream, before any event arrives. */
+  onOpen?: () => void;
   onEvent: (name: string, data: unknown) => void;
   /** Called once when the stream ends: "closed" when the server ends it, otherwise why it failed. */
   onClosed: (reason: FailureReason | "closed") => void;
@@ -119,6 +121,7 @@ export function createApiClient(options: ClientOptions): ApiClient {
       return;
     }
 
+    handlers.onOpen?.();
     const reader = response.body.getReader();
     const decoder = new TextDecoder();
     let buffer = "";
