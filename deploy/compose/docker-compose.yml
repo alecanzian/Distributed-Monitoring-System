@@ -2,6 +2,23 @@
 name: monitor-local
 
 services:
+  # Dev-only credentials. Production gets them from a secret manager.
+  central-timescaledb:
+    image: timescale/timescaledb:latest-pg16
+    environment:
+      POSTGRES_DB: monitor
+      POSTGRES_USER: monitor
+      POSTGRES_PASSWORD: monitor-dev
+    ports:
+      - "5432:5432"
+    volumes:
+      - central-timescaledb-data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U monitor -d monitor"]
+      interval: 5s
+      timeout: 3s
+      retries: 10
+
   central-nats:
     image: nats:2.10-alpine
     command: ["-js", "-sd", "/data", "-m", "8222"]
@@ -24,4 +41,5 @@ services:
       - central-nats
 
 volumes:
+  central-timescaledb-data:
   central-nats-data:
