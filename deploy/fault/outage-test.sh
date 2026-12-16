@@ -28,7 +28,9 @@ echo "restoring link"
 curl -sf -X POST "$TOXI/proxies/nats" -H 'Content-Type: application/json' -d '{"enabled":true}' >/dev/null
 curl -sf -X DELETE "$TOXI/proxies/nats/toxics/slow" >/dev/null
 
-SITE_EXIT=$($COMPOSE wait site-fault)
+$COMPOSE wait site-fault >/dev/null
+CID=$($COMPOSE ps -a -q site-fault)
+SITE_EXIT=$(docker inspect -f '{{.State.ExitCode}}' "$CID")
 
 # Wait for the collector to store everything the site confirmed.
 sleep 5
