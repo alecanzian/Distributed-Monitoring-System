@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useState } from "react";
 import type { AlertRow, ApiClient, ApiResult, FailureReason } from "./client.js";
-import { alertState } from "./alert-view.js";
+import { acknowledgeFailure, alertState, markAcknowledged } from "./alert-view.js";
 import { formatDateTime } from "./chart.js";
 
 const MESSAGES: Record<FailureReason, string> = {
@@ -19,6 +19,8 @@ type View =
 /** Lists the tenant's fired alerts, newest first, with whether each one is still open. */
 export function AlertsPanel({ client }: { client: ApiClient }) {
   const [view, setView] = useState<View>({ kind: "loading" });
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [notice, setNotice] = useState<string | null>(null);
 
   const load = useCallback(async () => {
     setView({ kind: "loading" });
@@ -29,6 +31,20 @@ export function AlertsPanel({ client }: { client: ApiClient }) {
   useEffect(() => {
     void load();
   }, [load]);
+
+  async function acknowledge(alertId: string) {
+    setBusyId(alertId);
+    setNotice(null);
+    const result = await client.acknowledge(alertId);
+    setBusyId(null);
+    if (result.ok) {
+      setView((current) =>
+        current.kind === "ready" ? { kind: "ready", alerts: markAcknowledged(current.alerts, result.data) } : current,
+      );
+      return;
+    }
+    setNotice(acknowledgeFailure(result));
+  }
 
   return (
     <section className="card">
@@ -41,6 +57,7 @@ export function AlertsPanel({ client }: { client: ApiClient }) {
 
       {view.kind === "loading" && <p className="muted">Loading…</p>}
       {view.kind === "failed" && <p role="alert" className="error-text">{view.message}</p>}
+      {notice !== null && <p role="alert" className="error-text">{notice}</p>}
       {view.kind === "ready" && view.alerts.length === 0 && <p className="empty">No alerts yet.</p>}
       {view.kind === "ready" && view.alerts.length > 0 && (
         <table>
@@ -51,6 +68,7 @@ export function AlertsPanel({ client }: { client: ApiClient }) {
               <th>Metric</th>
               <th>Value</th>
               <th>State</th>
+              <th>Action</th>
             </tr>
           </thead>
           <tbody>
@@ -64,6 +82,20 @@ export function AlertsPanel({ client }: { client: ApiClient }) {
                   <td className="num">{alert.value.toFixed(2)}</td>
                   <td>
                     <span className={`pill ${state}`}>{state}</span>
+                    {state === "acknowledged" && alert.acknowledged_by !== null && (
+                      <span className="muted"> by {alert.acknowledged_by}</span>
+                    )}
+                  </td>
+                  <td>
+                    {state === "open" && (
+                      <button
+                        type="button"
+                        onClick={() => void acknowledge(alert.alert_id)}
+                        disabled={busyId !== null}
+                      >
+                        {busyId === alert.alert_id ? "Acknowledging…" : "Acknowledge"}
+                      </button>
+                    )}
                   </td>
                 </tr>
               );
