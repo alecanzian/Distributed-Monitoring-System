@@ -3,3 +3,4 @@ export { MemoryOutbox, flush, type Outbox, type OutboxItem, type FlushResult } f
 export { SqliteOutbox } from "./sqlite-outbox.js";
 export { drain, subjectFor, type Transport, type Envelope } from "./transport.js";
 export { NatsJetStreamTransport, type NatsTransportOptions } from "./nats-transport.js";
+export { toSummaryBatches, type BuildOptions } from "./summary-batch.js";
