@@ -10,7 +10,7 @@
     "build": "npm run build -w @monitor/contracts && npm run build -w @monitor/alerting && npm run build -w @monitor/aggregator && npm run build -w @monitor/collector && npm run build -w @monitor/query && npm run build -w @monitor/ui && npm run build -w @monitor/simulator",
     "test": "npm run test -w @monitor/contracts && npm run test -w @monitor/alerting && npm run test -w @monitor/aggregator && npm run test -w @monitor/collector && npm run test -w @monitor/query && npm run test -w @monitor/ui && npm run test -w @monitor/simulator",
     "typecheck": "npm exec --workspaces --if-present -- tsc --noEmit",
-    "coverage": "npm run build && node --test --experimental-test-coverage --test-coverage-include='packages/*/dist/**/*.js' --test-coverage-exclude='packages/ui/**' --test-coverage-exclude='**/*.test.js' \"packages/*/dist/**/*.test.js\""
+    "coverage": "npm run build && node --test --experimental-test-coverage --test-coverage-lines=80 --test-coverage-include='packages/*/dist/**/*.js' --test-coverage-exclude='packages/ui/**' --test-coverage-exclude='**/*.test.js' \"packages/*/dist/**/*.test.js\""
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
