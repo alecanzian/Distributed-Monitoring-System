@@ -32,7 +32,7 @@ export function validateRequest(request: Omit<HistoryRequest, "metric">): void {
 }
 
 /**
- * Builds the SQL for the raw history of one machine.
+ * Builds the SQL for the one-minute history of one machine, read from the summaries.
  * The tenant condition is always the first clause, and every value is a bound parameter.
  * Requests that are empty, inverted or longer than six hours are rejected before any SQL is built.
  */
@@ -40,9 +40,12 @@ export function buildHistoryQuery(request: HistoryRequest): BuiltQuery {
   validateRequest(request);
 
   const values: unknown[] = [request.tenantId, request.machineId, new Date(request.fromMs).toISOString(), new Date(request.toMs).toISOString()];
+  // Reads the one-minute summaries the site pipeline stores. A window with no good samples
+  // has a null mean, and it is left out rather than drawn as a value.
   let text =
-    "SELECT metric, event_time, value, quality FROM samples " +
-    "WHERE tenant_id = $1 AND machine_id = $2 AND event_time >= $3 AND event_time < $4";
+    "SELECT metric, window_start AS event_time, mean AS value, 'good' AS quality FROM summaries " +
+    "WHERE tenant_id = $1 AND machine_id = $2 AND window_start >= $3 AND window_start < $4 " +
+    "AND window_ms = 60000 AND mean IS NOT NULL";
 
   if (request.metric !== undefined) {
     values.push(request.metric);

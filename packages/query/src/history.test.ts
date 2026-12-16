@@ -63,3 +63,11 @@ test("rejects a missing tenant or machine", () => {
 test("rejects non-integer timestamps", () => {
   assert.throws(() => buildHistoryQuery({ ...base, fromMs: 1.5 }), RangeError);
 });
+
+test("reads the one-minute summaries, not raw samples, and skips windows with no good data", () => {
+  const { text } = buildHistoryQuery(base);
+  assert.match(text, /FROM summaries/);
+  assert.match(text, /window_ms = 60000/);
+  assert.match(text, /mean IS NOT NULL/);
+  assert.doesNotMatch(text, /FROM samples/);
+});
