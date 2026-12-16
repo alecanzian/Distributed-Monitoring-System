@@ -19,9 +19,12 @@ export interface ServerOptions {
   resolveTenant: TenantResolver;
   /** How often an idle stream sends a heartbeat. Defaults to 15 seconds. */
   heartbeatMs?: number;
+  /** How often a stream checks for newly stored summaries. Defaults to one second. */
+  pollMs?: number;
 }
 
 const DEFAULT_HEARTBEAT_MS = 15_000;
+const DEFAULT_POLL_MS = 1_000;
 
 function send(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { "content-type": "application/json" });
@@ -58,10 +61,15 @@ async function route(req: IncomingMessage, res: ServerResponse, options: ServerO
   if (url.pathname === "/stream") {
     const tenant = await options.resolveTenant(req);
     if (tenant === null || tenant.length === 0) return send(res, 401, { error: "unauthenticated" });
-    if ((url.searchParams.get("machine") ?? "").length === 0) {
-      return send(res, 400, { error: "machine is required" });
-    }
-    return openStream(req, res, options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS);
+    const machine = url.searchParams.get("machine") ?? "";
+    if (machine.length === 0) return send(res, 400, { error: "machine is required" });
+    return openStream(req, res, {
+      heartbeatMs: options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS,
+      pollMs: options.pollMs ?? DEFAULT_POLL_MS,
+      tenantId: tenant,
+      machineId: machine,
+      source: options.source,
+    });
   }
 
   const build = readRoutes[url.pathname];
