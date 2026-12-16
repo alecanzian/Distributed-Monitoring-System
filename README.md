@@ -80,6 +80,9 @@ docker compose -f deploy/compose/docker-compose.yml up --build site-1
 # 4. Create a dev token (operator or manager) and start the UI
 node packages/query/dist/dev-token-cli.js --tenant tenant-a --role operator
 npm run dev -w @monitor/ui
+
+#5. Check the metrics of the machines
+The machines in the simulated site are named `site-1-m000` through `site-1-m009` by default.
 ```
 
 Then open the address Vite prints (normally `http://localhost:5173`) and paste the token.
