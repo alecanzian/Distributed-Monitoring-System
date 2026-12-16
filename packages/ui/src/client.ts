@@ -80,6 +80,8 @@ export interface ApiClient {
   acknowledge(alertId: string): Promise<ApiResult<AcknowledgeRow>>;
   /** Stores one alert rule for the caller's tenant. Operators only. */
   createRule(rule: NewRule): Promise<ApiResult<RuleRow>>;
+  /** The metric names the tenant stored in the last six hours, for choosing a rule's metric. */
+  metrics(): Promise<ApiResult<string[]>>;
 }
 
 /**
@@ -235,6 +237,11 @@ export function createApiClient(options: ClientOptions): ApiClient {
       const result = await call("POST", "/alerts/rules", {}, rule);
       if (!result.ok) return result;
       return { ok: true, data: (result.data as { rule: RuleRow }).rule };
+    },
+    async metrics() {
+      const result = await call("GET", "/metrics", {});
+      if (!result.ok) return result;
+      return { ok: true, data: (result.data as { metrics: string[] }).metrics };
     },
     stream(params, handlers) {
       const token = options.getToken();

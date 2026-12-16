@@ -99,3 +99,18 @@ test("without a token none of the alert calls are sent", async () => {
   });
   assert.equal(sent.length, 0);
 });
+
+test("lists the metric names the tenant stores, with the bearer token", async () => {
+  const { impl, sent } = recorder(200, { metrics: ["metric.00", "metric.01"] });
+  const client = createApiClient({ baseUrl: "/api", getToken: () => "tok", fetchImpl: impl });
+  assert.deepEqual(await client.metrics(), { ok: true, data: ["metric.00", "metric.01"] });
+  assert.equal(sent[0]?.url, "/api/metrics");
+  assert.equal(sent[0]?.authorization, "Bearer tok");
+});
+
+test("without a token the metric list is not requested", async () => {
+  const { impl, sent } = recorder(200);
+  const client = createApiClient({ baseUrl: "/api", getToken: () => null, fetchImpl: impl });
+  assert.deepEqual(await client.metrics(), { ok: false, reason: "unauthenticated" });
+  assert.equal(sent.length, 0);
+});
