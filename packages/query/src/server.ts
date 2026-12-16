@@ -21,6 +21,16 @@ export type TenantResolver = (req: IncomingMessage) => string | null | Promise<s
 /** Returns the verified identity of a caller, or null. Write routes need the roles and subject too. */
 export type IdentityResolver = (req: IncomingMessage) => Promise<Identity | null>;
 
+/** One line of the log for a request refused as unauthenticated or forbidden. Never holds the token. */
+export interface RefusalEntry {
+  level: "warn";
+  msg: "request refused";
+  status: 401 | 403;
+  method: string;
+  path: string;
+  error: "unauthenticated" | "forbidden";
+}
+
 export interface ServerOptions {
   source: RowSource;
   resolveTenant: TenantResolver;
@@ -30,10 +40,31 @@ export interface ServerOptions {
   heartbeatMs?: number;
   /** How often a stream checks for newly stored summaries. Defaults to one second. */
   pollMs?: number;
+  /** Receives one entry per refused request, so the operator can see why access was denied. */
+  onRefusal?: (entry: RefusalEntry) => void;
 }
 
 const DEFAULT_HEARTBEAT_MS = 15_000;
 const DEFAULT_POLL_MS = 1_000;
+
+/** Sends a refusal and reports it to the log hook, without the token or any tenant. */
+function refuse(
+  req: IncomingMessage,
+  res: ServerResponse,
+  options: ServerOptions,
+  status: 401 | 403,
+  error: "unauthenticated" | "forbidden",
+): void {
+  options.onRefusal?.({
+    level: "warn",
+    msg: "request refused",
+    status,
+    method: req.method ?? "",
+    path: (req.url ?? "").split("?")[0] ?? "",
+    error,
+  });
+  send(res, status, { error });
+}
 
 function send(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { "content-type": "application/json" });
@@ -76,14 +107,14 @@ async function requireOperator(req: IncomingMessage, res: ServerResponse, option
   }
   const identity = await options.resolveIdentity(req);
   if (identity === null || identity.tenantId.length === 0) {
-    send(res, 401, { error: "unauthenticated" });
+    refuse(req, res, options, 401, "unauthenticated");
     return null;
   }
   try {
     requireRole(identity, "operator");
   } catch (error) {
     if (error instanceof ForbiddenError) {
-      send(res, 403, { error: "forbidden" });
+      refuse(req, res, options, 403, "forbidden");
       return null;
     }
     throw error;
@@ -170,11 +201,11 @@ async function requireViewer(req: IncomingMessage, res: ServerResponse, options:
   }
   const identity = await options.resolveIdentity(req);
   if (identity === null || identity.tenantId.length === 0) {
-    send(res, 401, { error: "unauthenticated" });
+    refuse(req, res, options, 401, "unauthenticated");
     return null;
   }
   if (identity.roles.length === 0) {
-    send(res, 403, { error: "forbidden" });
+    refuse(req, res, options, 403, "forbidden");
     return null;
   }
   return identity;
@@ -213,7 +244,7 @@ async function route(req: IncomingMessage, res: ServerResponse, options: ServerO
 
   if (url.pathname === "/stream") {
     const tenant = await options.resolveTenant(req);
-    if (tenant === null || tenant.length === 0) return send(res, 401, { error: "unauthenticated" });
+    if (tenant === null || tenant.length === 0) return refuse(req, res, options, 401, "unauthenticated");
     const machine = url.searchParams.get("machine") ?? "";
     if (machine.length === 0) return send(res, 400, { error: "machine is required" });
     return openStream(req, res, {
@@ -229,7 +260,7 @@ async function route(req: IncomingMessage, res: ServerResponse, options: ServerO
   if (build === undefined) return send(res, 404, { error: "not found" });
 
   const tenant = await options.resolveTenant(req);
-  if (tenant === null || tenant.length === 0) return send(res, 401, { error: "unauthenticated" });
+  if (tenant === null || tenant.length === 0) return refuse(req, res, options, 401, "unauthenticated");
 
   let query: BuiltQuery;
   try {

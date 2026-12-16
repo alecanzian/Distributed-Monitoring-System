@@ -24,6 +24,7 @@ async function main(): Promise<void> {
     source,
     resolveTenant: resolverFromBearer(verify),
     resolveIdentity: identityFromBearer(verify),
+    onRefusal: (entry) => console.error(JSON.stringify(entry)),
   });
 
   await new Promise<void>((resolve) => server.listen(config.port, "0.0.0.0", () => resolve()));
