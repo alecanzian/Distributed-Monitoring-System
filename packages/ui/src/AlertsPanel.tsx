@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from "react";
 import type { AlertRow, ApiClient, ApiResult, FailureReason } from "./client.js";
 import { acknowledgeFailure, alertState, markAcknowledged } from "./alert-view.js";
 import { formatDateTime } from "./chart.js";
+import { RuleForm } from "./RuleForm.js";
 
 const MESSAGES: Record<FailureReason, string> = {
   unauthenticated: "Your access was refused. Sign in again.",
@@ -54,6 +55,8 @@ export function AlertsPanel({ client }: { client: ApiClient }) {
           Refresh
         </button>
       </div>
+
+      <RuleForm client={client} />
 
       {view.kind === "loading" && <p className="muted">Loading…</p>}
       {view.kind === "failed" && <p role="alert" className="error-text">{view.message}</p>}

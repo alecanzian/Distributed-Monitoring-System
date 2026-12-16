@@ -255,3 +255,14 @@ td.num {
   margin: 0;
   font-size: 18px;
 }
+
+.section-subtitle {
+  margin: 0 0 8px;
+  font-size: 15px;
+}
+
+.rule-form {
+  border-bottom: 1px solid var(--border);
+  margin-bottom: 16px;
+  padding-bottom: 12px;
+}
