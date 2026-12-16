@@ -11,6 +11,41 @@ export interface HistoryParams {
   metric?: string;
 }
 
+/** One fired alert, as the alerts route returns it. */
+export interface AlertRow {
+  alert_id: string;
+  rule_id: string;
+  machine_id: string;
+  metric: string;
+  window_start: string;
+  value: number;
+  fired_at: string;
+  acknowledged_at: string | null;
+  acknowledged_by: string | null;
+}
+
+/** The fields an operator sends to create an alert rule. */
+export interface NewRule {
+  metric: string;
+  comparator: ">" | "<";
+  threshold: number;
+}
+
+/** A stored alert rule, as the rule route returns it. */
+export interface RuleRow {
+  rule_id: string;
+  metric: string;
+  comparator: ">" | "<";
+  threshold: number;
+}
+
+/** The acknowledgement recorded on an alert. */
+export interface AcknowledgeRow {
+  alert_id: string;
+  acknowledged_at: string;
+  acknowledged_by: string;
+}
+
 /** One event read from the live stream. */
 export interface StreamEvent {
   name: string;
@@ -39,6 +74,12 @@ export interface ApiClient {
   machine(params: { machine: string; from: number; to: number }): Promise<ApiResult<HistoryRow[]>>;
   /** Opens the live stream for one machine. The returned function stops it. */
   stream(params: { machine: string }, handlers: StreamHandlers): () => void;
+  /** The caller's tenant's alerts, newest first. */
+  alerts(params?: { limit?: number }): Promise<ApiResult<AlertRow[]>>;
+  /** Acknowledges one alert. Operators only; a 404 means it is gone or already acknowledged. */
+  acknowledge(alertId: string): Promise<ApiResult<AcknowledgeRow>>;
+  /** Stores one alert rule for the caller's tenant. Operators only. */
+  createRule(rule: NewRule): Promise<ApiResult<RuleRow>>;
 }
 
 /**
@@ -140,6 +181,31 @@ export function createApiClient(options: ClientOptions): ApiClient {
     }
   }
 
+  /** One request of any kind. Returns the parsed body, or the reason it failed with the HTTP status. */
+  async function call(method: string, path: string, query: Record<string, string>, body?: unknown): Promise<ApiResult<unknown>> {
+    const token = options.getToken();
+    if (token === null) return { ok: false, reason: "unauthenticated" };
+
+    const search = new URLSearchParams(query).toString();
+    const url = `${options.baseUrl}${path}${search.length > 0 ? `?${search}` : ""}`;
+    const headers: Record<string, string> = { authorization: `Bearer ${token}` };
+    if (body !== undefined) headers["content-type"] = "application/json";
+
+    let response: Response;
+    try {
+      response = await doFetch(url, {
+        method,
+        headers,
+        body: body === undefined ? undefined : JSON.stringify(body),
+      });
+    } catch {
+      return { ok: false, reason: "network" };
+    }
+
+    if (!response.ok) return { ok: false, reason: reasonFor(response.status), status: response.status };
+    return { ok: true, data: (await response.json()) as unknown };
+  }
+
   return {
     history(params) {
       const query: Record<string, string> = {
@@ -152,6 +218,23 @@ export function createApiClient(options: ClientOptions): ApiClient {
     },
     machine(params) {
       return get("/machine", { machine: params.machine, from: String(params.from), to: String(params.to) });
+    },
+    async alerts(params = {}) {
+      const query: Record<string, string> = {};
+      if (params.limit !== undefined) query.limit = String(params.limit);
+      const result = await call("GET", "/alerts", query);
+      if (!result.ok) return result;
+      return { ok: true, data: (result.data as { alerts: AlertRow[] }).alerts };
+    },
+    async acknowledge(alertId) {
+      const result = await call("POST", "/alerts/acknowledge", { alert: alertId });
+      if (!result.ok) return result;
+      return { ok: true, data: (result.data as { alert: AcknowledgeRow }).alert };
+    },
+    async createRule(rule) {
+      const result = await call("POST", "/alerts/rules", {}, rule);
+      if (!result.ok) return result;
+      return { ok: true, data: (result.data as { rule: RuleRow }).rule };
     },
     stream(params, handlers) {
       const token = options.getToken();
