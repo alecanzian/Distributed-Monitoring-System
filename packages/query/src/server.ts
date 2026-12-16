@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { buildHistoryQuery, type BuiltQuery } from "./history.js";
 import { buildSnapshotQuery } from "./snapshot.js";
+import { openStream } from "./stream.js";
 
 /** Runs a read query and returns its rows. The Postgres adapter implements it. */
 export interface RowSource {
@@ -16,7 +17,11 @@ export type TenantResolver = (req: IncomingMessage) => string | null | Promise<s
 export interface ServerOptions {
   source: RowSource;
   resolveTenant: TenantResolver;
+  /** How often an idle stream sends a heartbeat. Defaults to 15 seconds. */
+  heartbeatMs?: number;
 }
+
+const DEFAULT_HEARTBEAT_MS = 15_000;
 
 function send(res: ServerResponse, status: number, body: unknown): void {
   res.writeHead(status, { "content-type": "application/json" });
@@ -49,6 +54,15 @@ async function route(req: IncomingMessage, res: ServerResponse, options: ServerO
 
   const url = new URL(req.url ?? "/", "http://localhost");
   if (url.pathname === "/healthz") return send(res, 200, { status: "ok" });
+
+  if (url.pathname === "/stream") {
+    const tenant = await options.resolveTenant(req);
+    if (tenant === null || tenant.length === 0) return send(res, 401, { error: "unauthenticated" });
+    if ((url.searchParams.get("machine") ?? "").length === 0) {
+      return send(res, 400, { error: "machine is required" });
+    }
+    return openStream(req, res, options.heartbeatMs ?? DEFAULT_HEARTBEAT_MS);
+  }
 
   const build = readRoutes[url.pathname];
   if (build === undefined) return send(res, 404, { error: "not found" });
