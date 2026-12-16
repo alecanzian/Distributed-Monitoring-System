@@ -68,8 +68,14 @@ export async function consume(nc: NatsConnection, db: Queryable, name = CONSUMER
   }
 }
 
-/** Connects, makes sure the stream and consumer exist, and starts consuming. */
-export async function startCollector(options: ConsumerOptions, db: Queryable): Promise<NatsConnection> {
+/**
+ * Connects, makes sure the stream and consumer exist, and starts consuming.
+ * `done` settles when consuming stops: it rejects if the consumer fails, so the caller can react.
+ */
+export async function startCollector(
+  options: ConsumerOptions,
+  db: Queryable,
+): Promise<{ nc: NatsConnection; done: Promise<void> }> {
   const nc = await connect({
     servers: options.servers,
     name: options.name,
@@ -77,6 +83,5 @@ export async function startCollector(options: ConsumerOptions, db: Queryable): P
     reconnectTimeWait: 2000,
   });
   await ensureConsumer(nc);
-  void consume(nc, db);
-  return nc;
+  return { nc, done: consume(nc, db) };
 }
