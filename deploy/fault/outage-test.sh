@@ -6,7 +6,7 @@ set -eu
 
 COMPOSE="docker compose -f deploy/compose/docker-compose.yml --profile fault"
 TOXI="http://localhost:8474"
-TENANT="tenant-fault-$(date +%s)"
+TENANT="tenant-fault-$(date +%s)-$$"
 export SIM_TENANT_ID="$TENANT"
 
 echo "tenant under test: $TENANT"
