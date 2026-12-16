@@ -1,4 +1,5 @@
-import { connect, StringCodec, type JetStreamClient, type NatsConnection } from "nats";
+import { connect, type NatsConnection } from "@nats-io/transport-node";
+import { jetstream, type JetStreamClient } from "@nats-io/jetstream";
 import type { Transport } from "./transport.js";
 
 export interface NatsTransportOptions {
@@ -14,7 +15,7 @@ export interface NatsTransportOptions {
  * The client reconnects forever with a fixed delay, because a site link is expected to drop (C2).
  */
 export class NatsJetStreamTransport implements Transport {
-  private readonly codec = StringCodec();
+  private readonly encoder = new TextEncoder();
 
   private constructor(
     private readonly nc: NatsConnection,
@@ -28,11 +29,11 @@ export class NatsJetStreamTransport implements Transport {
       maxReconnectAttempts: -1,
       reconnectTimeWait: 2000,
     });
-    return new NatsJetStreamTransport(nc, nc.jetstream());
+    return new NatsJetStreamTransport(nc, jetstream(nc));
   }
 
   async publish(subject: string, data: string): Promise<void> {
-    await this.js.publish(subject, this.codec.encode(data));
+    await this.js.publish(subject, this.encoder.encode(data));
   }
 
   async close(): Promise<void> {
