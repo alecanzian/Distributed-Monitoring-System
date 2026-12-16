@@ -1,0 +1,58 @@
+import { jwtVerify, type JWTVerifyGetKey, type KeyLike } from "jose";
+
+/** The two roles from the requirements (R6). Anything else in a token is ignored. */
+export const ROLES = ["operator", "manager"] as const;
+export type Role = (typeof ROLES)[number];
+
+/** The verified identity of a caller. The tenant is taken only from the signed token. */
+export interface Identity {
+  tenantId: string;
+  roles: Role[];
+}
+
+export interface VerifierOptions {
+  /** The OIDC issuer the token must come from. */
+  issuer: string;
+  /** The audience this API must be named in. */
+  audience: string;
+  /** A public key, or a key lookup such as a remote JWKS set in production. */
+  key: KeyLike | JWTVerifyGetKey;
+}
+
+/** Name of the claim carrying the tenant, configured on the identity provider. */
+const TENANT_CLAIM = "tenant_id";
+const ROLES_CLAIM = "roles";
+
+/**
+ * Creates a verifier for signed access tokens. It pins the algorithm to RS256, so a token
+ * cannot choose a weaker one, and it rejects a token without a tenant.
+ * Throws when the token is invalid, expired, from another issuer or for another audience.
+ */
+export function createTokenVerifier(options: VerifierOptions): (token: string) => Promise<Identity> {
+  return async (token: string): Promise<Identity> => {
+    const { payload } = await jwtVerify(token, options.key, {
+      issuer: options.issuer,
+      audience: options.audience,
+      algorithms: ["RS256"],
+    });
+
+    const tenant = payload[TENANT_CLAIM];
+    if (typeof tenant !== "string" || tenant.length === 0) {
+      throw new Error("token has no tenant");
+    }
+
+    const claimed = payload[ROLES_CLAIM];
+    const roles = Array.isArray(claimed)
+      ? claimed.filter((role): role is Role => (ROLES as readonly string[]).includes(role as string))
+      : [];
+
+    return { tenantId: tenant, roles };
+  };
+}
+
+/** Returns the token from an "Authorization: Bearer <token>" header, or null if there is none. */
+export function bearerToken(header: string | undefined): string | null {
+  if (header === undefined) return null;
+  const match = /^Bearer\s+(\S+)$/i.exec(header.trim());
+  return match?.[1] ?? null;
+}

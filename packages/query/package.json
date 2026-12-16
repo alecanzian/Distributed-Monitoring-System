@@ -11,7 +11,8 @@
   },
   "dependencies": {
     "@monitor/contracts": "*",
-    "pg": "^8.11.0"
+    "pg": "^8.11.0",
+    "jose": "^5.9.0"
   },
   "devDependencies": {
     "@types/pg": "^8.11.0"
