@@ -1,2 +1,1 @@
-// Public API of the site aggregator. Filled in by the commits that follow.
-export {};
+export { summarize, type WindowSummary } from "./window.js";
