@@ -7,5 +7,5 @@
     "declaration": false,
     "sourceMap": false
   },
-  "include": ["src/series.ts", "src/series.test.ts", "src/client.ts", "src/client.test.ts", "src/token.ts", "src/token.test.ts", "src/chart.ts", "src/chart.test.ts", "src/drilldown.ts", "src/drilldown.test.ts", "src/no-direct-fetch.test.ts", "src/stream-client.test.ts", "src/live-view.ts", "src/live-view.test.ts"]
+  "include": ["src/series.ts", "src/series.test.ts", "src/client.ts", "src/client.test.ts", "src/token.ts", "src/token.test.ts", "src/chart.ts", "src/chart.test.ts", "src/drilldown.ts", "src/drilldown.test.ts", "src/no-direct-fetch.test.ts", "src/stream-client.test.ts", "src/live-view.ts", "src/live-view.test.ts", "src/styles.test.ts"]
 }
