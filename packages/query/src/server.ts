@@ -1,6 +1,7 @@
 import { createServer, type IncomingMessage, type Server, type ServerResponse } from "node:http";
 import { buildAcknowledgeQuery } from "./alert-actions.js";
 import { buildCreateRuleQuery } from "./rule-actions.js";
+import { buildListAlertsQuery } from "./alert-list.js";
 import { ForbiddenError, requireRole, type Identity } from "./auth.js";
 import { buildHistoryQuery, type BuiltQuery } from "./history.js";
 import { buildSnapshotQuery } from "./snapshot.js";
@@ -158,10 +159,54 @@ async function createRule(req: IncomingMessage, res: ServerResponse, options: Se
   return send(res, 201, { rule: created });
 }
 
+/**
+ * Checks that the caller is authenticated and holds at least one known role. Managers and
+ * operators may read alerts, so either role is enough here. Sends 404, 401 or 403 otherwise.
+ */
+async function requireViewer(req: IncomingMessage, res: ServerResponse, options: ServerOptions): Promise<Identity | null> {
+  if (options.resolveIdentity === undefined) {
+    send(res, 404, { error: "not found" });
+    return null;
+  }
+  const identity = await options.resolveIdentity(req);
+  if (identity === null || identity.tenantId.length === 0) {
+    send(res, 401, { error: "unauthenticated" });
+    return null;
+  }
+  if (identity.roles.length === 0) {
+    send(res, 403, { error: "forbidden" });
+    return null;
+  }
+  return identity;
+}
+
+/** Lists the caller's tenant's alerts, newest first. Read only: nothing here changes an alert. */
+async function listAlerts(req: IncomingMessage, res: ServerResponse, url: URL, options: ServerOptions): Promise<void> {
+  if (req.method !== "GET") return send(res, 405, { error: "method not allowed" });
+  const identity = await requireViewer(req, res, options);
+  if (identity === null) return;
+
+  const raw = url.searchParams.get("limit");
+  let query: BuiltQuery;
+  try {
+    query = buildListAlertsQuery({
+      tenantId: identity.tenantId,
+      ...(raw === null ? {} : { limit: Number(raw) }),
+    });
+  } catch (error) {
+    if (error instanceof RangeError) return send(res, 400, { error: error.message });
+    throw error;
+  }
+
+  const alerts = await options.source.rows(query.text, query.values);
+  return send(res, 200, { alerts });
+}
+
 async function route(req: IncomingMessage, res: ServerResponse, options: ServerOptions): Promise<void> {
   const url = new URL(req.url ?? "/", "http://localhost");
   if (url.pathname === "/alerts/acknowledge") return acknowledge(req, res, url, options);
   if (url.pathname === "/alerts/rules") return createRule(req, res, options);
+  if (url.pathname === "/alerts") return listAlerts(req, res, url, options);
   if (req.method !== "GET") return send(res, 405, { error: "method not allowed" });
 
   if (url.pathname === "/healthz") return send(res, 200, { status: "ok" });
