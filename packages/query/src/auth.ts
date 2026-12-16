@@ -8,6 +8,8 @@ export type Role = (typeof ROLES)[number];
 /** The verified identity of a caller. The tenant is taken only from the signed token. */
 export interface Identity {
   tenantId: string;
+  /** Who the caller is, from the token's subject claim. Recorded as the actor of writes. */
+  subject: string;
   roles: Role[];
 }
 
@@ -23,6 +25,7 @@ export interface VerifierOptions {
 /** Name of the claim carrying the tenant, configured on the identity provider. */
 const TENANT_CLAIM = "tenant_id";
 const ROLES_CLAIM = "roles";
+const SUBJECT_CLAIM = "sub";
 
 /**
  * Creates a verifier for signed access tokens. It pins the algorithm to RS256, so a token
@@ -43,12 +46,17 @@ export function createTokenVerifier(options: VerifierOptions): (token: string) =
       throw new Error("token has no tenant");
     }
 
+    const subject = payload[SUBJECT_CLAIM];
+    if (typeof subject !== "string" || subject.length === 0) {
+      throw new Error("token has no subject");
+    }
+
     const claimed = payload[ROLES_CLAIM];
     const roles = Array.isArray(claimed)
       ? claimed.filter((role): role is Role => (ROLES as readonly string[]).includes(role as string))
       : [];
 
-    return { tenantId: tenant, roles };
+    return { tenantId: tenant, subject, roles };
   };
 }
 

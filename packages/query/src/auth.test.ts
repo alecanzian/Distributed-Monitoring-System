@@ -16,12 +16,24 @@ import { createQueryServer } from "./server.js";
 const ISSUER = "https://idp.example.test/realms/monitor";
 const AUDIENCE = "monitor-query";
 
+async function setupKeys() {
+  const { publicKey, privateKey } = await generateKeyPair("RS256");
+  const verify = createTokenVerifier({ issuer: ISSUER, audience: AUDIENCE, key: publicKey });
+  return { verify, privateKey };
+}
+
 async function setup() {
   const { publicKey, privateKey } = await generateKeyPair("RS256");
   const verify = createTokenVerifier({ issuer: ISSUER, audience: AUDIENCE, key: publicKey });
   const sign = (claims: Record<string, unknown>, options: { expiresIn?: string; issuer?: string } = {}) => {
-    let jwt = new SignJWT(claims).setProtectedHeader({ alg: "RS256" }).setIssuer(options.issuer ?? ISSUER).setAudience(AUDIENCE).setIssuedAt();
-    jwt = jwt.setExpirationTime(options.expiresIn ?? "5m");
+    const subject = typeof claims.sub === "string" ? claims.sub : "user-1";
+    const jwt = new SignJWT(claims)
+      .setProtectedHeader({ alg: "RS256" })
+      .setIssuer(options.issuer ?? ISSUER)
+      .setAudience(AUDIENCE)
+      .setIssuedAt()
+      .setSubject(subject)
+      .setExpirationTime(options.expiresIn ?? "5m");
     return jwt.sign(privateKey);
   };
   return { verify, sign };
@@ -31,7 +43,19 @@ test("a valid token yields the tenant and the known roles", async () => {
   const { verify, sign } = await setup();
   const identity = await verify(await sign({ tenant_id: "tenant-a", roles: ["operator", "auditor"] }));
   assert.equal(identity.tenantId, "tenant-a");
+  assert.equal(identity.subject, "user-1");
   assert.deepEqual(identity.roles, ["operator"]);
+});
+
+test("a token without a subject is rejected", async () => {
+  const { verify, privateKey } = await setupKeys();
+  const noSubject = await new SignJWT({ tenant_id: "tenant-a" })
+    .setProtectedHeader({ alg: "RS256" })
+    .setIssuer(ISSUER)
+    .setAudience(AUDIENCE)
+    .setExpirationTime("5m")
+    .sign(privateKey);
+  await assert.rejects(verify(noSubject), /no subject/);
 });
 
 test("a token without a tenant is rejected", async () => {
@@ -97,8 +121,8 @@ test("the server answers 401 without a token and reads data only with a valid on
 });
 
 test("an operator passes the operator check, a manager does not (R6)", () => {
-  const operator: Identity = { tenantId: "tenant-a", roles: ["operator"] };
-  const manager: Identity = { tenantId: "tenant-a", roles: ["manager"] };
+  const operator: Identity = { tenantId: "tenant-a", subject: "user-1", roles: ["operator"] };
+  const manager: Identity = { tenantId: "tenant-a", subject: "user-2", roles: ["manager"] };
   assert.equal(hasRole(operator, "operator"), true);
   assert.equal(hasRole(manager, "operator"), false);
   assert.doesNotThrow(() => requireRole(operator, "operator"));
@@ -106,7 +130,7 @@ test("an operator passes the operator check, a manager does not (R6)", () => {
 });
 
 test("a caller with no roles is refused every role-gated action", () => {
-  const nobody: Identity = { tenantId: "tenant-a", roles: [] };
+  const nobody: Identity = { tenantId: "tenant-a", subject: "user-3", roles: [] };
   assert.throws(() => requireRole(nobody, "operator"), ForbiddenError);
   assert.throws(() => requireRole(nobody, "manager"), ForbiddenError);
 });

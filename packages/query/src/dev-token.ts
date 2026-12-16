@@ -39,6 +39,7 @@ export interface DevTokenRequest {
   privateKeyPem: string;
   issuer: string;
   audience: string;
+  subject: string;
   tenant: string;
   roles: Role[];
   ttlSeconds: number;
@@ -46,6 +47,7 @@ export interface DevTokenRequest {
 
 /** Signs an access token shaped like the ones the identity provider issues in production. */
 export async function issueDevToken(request: DevTokenRequest): Promise<string> {
+  if (request.subject.trim() === "") throw new RangeError("subject is required");
   if (request.tenant.trim() === "") throw new RangeError("tenant is required");
   if (!Number.isInteger(request.ttlSeconds) || request.ttlSeconds <= 0) {
     throw new RangeError("ttlSeconds must be a positive integer");
@@ -60,6 +62,7 @@ export async function issueDevToken(request: DevTokenRequest): Promise<string> {
     .setProtectedHeader({ alg: "RS256" })
     .setIssuer(request.issuer)
     .setAudience(request.audience)
+    .setSubject(request.subject)
     .setIssuedAt(now)
     .setExpirationTime(now + request.ttlSeconds)
     .sign(key);

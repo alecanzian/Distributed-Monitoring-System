@@ -27,6 +27,7 @@ async function main(): Promise<void> {
     privateKeyPem: keys.privateKeyPem,
     issuer: process.env.JWT_ISSUER ?? "monitor-dev",
     audience: process.env.JWT_AUDIENCE ?? "monitor-query",
+    subject: option("subject", `dev-${tenant}-${role}`) ?? `dev-${tenant}-${role}`,
     tenant,
     roles: [role],
     ttlSeconds: Number(option("ttl", "28800")),
