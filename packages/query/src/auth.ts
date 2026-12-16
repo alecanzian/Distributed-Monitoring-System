@@ -1,3 +1,4 @@
+import type { IncomingMessage } from "node:http";
 import { jwtVerify, type JWTVerifyGetKey, type KeyLike } from "jose";
 
 /** The two roles from the requirements (R6). Anything else in a token is ignored. */
@@ -56,4 +57,20 @@ export function bearerToken(header: string | undefined): string | null {
   if (header === undefined) return null;
   const match = /^Bearer\s+(\S+)$/i.exec(header.trim());
   return match?.[1] ?? null;
+}
+
+/**
+ * Turns a token verifier into the server's tenant resolver. A missing, invalid or expired
+ * token resolves to null, so the server answers 401 and never reads data for it.
+ */
+export function resolverFromBearer(verify: (token: string) => Promise<Identity>): (req: IncomingMessage) => Promise<string | null> {
+  return async (req) => {
+    const token = bearerToken(req.headers.authorization);
+    if (token === null) return null;
+    try {
+      return (await verify(token)).tenantId;
+    } catch {
+      return null;
+    }
+  };
 }

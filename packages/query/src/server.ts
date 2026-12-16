@@ -11,7 +11,7 @@ export interface RowSource {
  * Returns the tenant of an authenticated caller, or null if the caller is not authenticated.
  * The tenant comes from verified identity only, never from the request's parameters (R5).
  */
-export type TenantResolver = (req: IncomingMessage) => string | null;
+export type TenantResolver = (req: IncomingMessage) => string | null | Promise<string | null>;
 
 export interface ServerOptions {
   source: RowSource;
@@ -53,7 +53,7 @@ async function route(req: IncomingMessage, res: ServerResponse, options: ServerO
   const build = readRoutes[url.pathname];
   if (build === undefined) return send(res, 404, { error: "not found" });
 
-  const tenant = options.resolveTenant(req);
+  const tenant = await options.resolveTenant(req);
   if (tenant === null || tenant.length === 0) return send(res, 401, { error: "unauthenticated" });
 
   let query: BuiltQuery;
