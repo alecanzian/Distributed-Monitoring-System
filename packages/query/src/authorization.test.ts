@@ -28,6 +28,7 @@ const ROUTES: RouteCase[] = [
   { name: "history", method: "GET", path: "/history?machine=m1&from=0&to=60000", write: false, ok: 200 },
   { name: "machine drill-down", method: "GET", path: "/machine?machine=m1&from=0&to=60000", write: false, ok: 200 },
   { name: "list alerts", method: "GET", path: "/alerts", write: false, ok: 200 },
+  { name: "list metrics", method: "GET", path: "/metrics", write: false, ok: 200 },
   { name: "live stream", method: "GET", path: "/stream?machine=m1", write: false, streams: true },
   { name: "acknowledge alert", method: "POST", path: `/alerts/acknowledge?alert=${ALERT}`, write: true, ok: 200 },
   { name: "create rule", method: "POST", path: "/alerts/rules", body: RULE, write: true, ok: 201 },

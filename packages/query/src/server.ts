@@ -2,6 +2,7 @@ import { createServer, type IncomingMessage, type Server, type ServerResponse } 
 import { buildAcknowledgeQuery } from "./alert-actions.js";
 import { buildCreateRuleQuery } from "./rule-actions.js";
 import { buildListAlertsQuery } from "./alert-list.js";
+import { buildListMetricsQuery } from "./metric-list.js";
 import { ForbiddenError, requireRole, type Identity } from "./auth.js";
 import { buildHistoryQuery, type BuiltQuery } from "./history.js";
 import { buildSnapshotQuery } from "./snapshot.js";
@@ -233,11 +234,33 @@ async function listAlerts(req: IncomingMessage, res: ServerResponse, url: URL, o
   return send(res, 200, { alerts });
 }
 
+/** How far back the metrics offered for an alert rule are looked up. */
+const METRIC_WINDOW_MS = 6 * 60 * 60 * 1000;
+
+/** Lists the metric names the caller's tenant has stored lately, for choosing a rule's metric. Read only. */
+async function listMetrics(req: IncomingMessage, res: ServerResponse, options: ServerOptions): Promise<void> {
+  if (req.method !== "GET") return send(res, 405, { error: "method not allowed" });
+  const identity = await requireViewer(req, res, options);
+  if (identity === null) return;
+
+  let query: BuiltQuery;
+  try {
+    query = buildListMetricsQuery({ tenantId: identity.tenantId, sinceMs: Date.now() - METRIC_WINDOW_MS });
+  } catch (error) {
+    if (error instanceof RangeError) return send(res, 400, { error: error.message });
+    throw error;
+  }
+
+  const rows = await options.source.rows(query.text, query.values);
+  return send(res, 200, { metrics: rows.map((row) => String(row.metric)) });
+}
+
 async function route(req: IncomingMessage, res: ServerResponse, options: ServerOptions): Promise<void> {
   const url = new URL(req.url ?? "/", "http://localhost");
   if (url.pathname === "/alerts/acknowledge") return acknowledge(req, res, url, options);
   if (url.pathname === "/alerts/rules") return createRule(req, res, options);
   if (url.pathname === "/alerts") return listAlerts(req, res, url, options);
+  if (url.pathname === "/metrics") return listMetrics(req, res, options);
   if (req.method !== "GET") return send(res, 405, { error: "method not allowed" });
 
   if (url.pathname === "/healthz") return send(res, 200, { status: "ok" });
