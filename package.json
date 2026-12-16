@@ -7,8 +7,8 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "npm run build --workspaces --if-present",
-    "test": "npm run test --workspaces --if-present",
+    "build": "npm run build -w @monitor/contracts && npm run build -w @monitor/simulator",
+    "test": "npm run test -w @monitor/contracts && npm run test -w @monitor/simulator",
     "typecheck": "npm exec --workspaces --if-present -- tsc --noEmit"
   },
   "devDependencies": {
