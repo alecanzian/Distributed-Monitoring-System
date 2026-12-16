@@ -11,7 +11,9 @@
   },
   "dependencies": {
     "@monitor/contracts": "*",
-    "pg": "^8.11.0"
+    "pg": "^8.11.0",
+    "@nats-io/jetstream": "^3.5.0",
+    "@nats-io/transport-node": "^3.5.0"
   },
   "devDependencies": {
     "@types/pg": "^8.11.0"
