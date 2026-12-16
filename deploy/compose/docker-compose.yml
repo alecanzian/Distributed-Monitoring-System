@@ -51,6 +51,35 @@ services:
       central-nats:
         condition: service_started
 
+  # Fault injection. The site reaches NATS through this proxy, so links can be slowed or cut in tests.
+  toxiproxy:
+    image: ghcr.io/shopify/toxiproxy:2.9.0
+    command: ["-host", "0.0.0.0", "-config", "/config/toxiproxy.json"]
+    ports:
+      - "8474:8474"
+    volumes:
+      - ../fault/toxiproxy.json:/config/toxiproxy.json:ro
+    profiles: ["fault"]
+
+  # Same pipeline as site-1, but its NATS link goes through the proxy.
+  site-fault:
+    build: *app-build
+    entrypoint: ["sh", "-c", "node packages/simulator/dist/cli.js | node packages/aggregator/dist/cli.js"]
+    profiles: ["fault"]
+    environment:
+      SIM_TENANT_ID: ${SIM_TENANT_ID:-tenant-a}
+      SIM_SITE_ID: site-fault
+      SIM_MACHINES: "10"
+      SIM_TICKS: "6"
+      SITE_ID: site-fault
+      NATS_URL: nats://toxiproxy:4223
+      OUTBOX_PATH: /data/outbox.db
+      RETRY_MS: "1000"
+    volumes:
+      - site-fault-outbox:/data
+    depends_on:
+      - toxiproxy
+
   # Collector: consumes the MONITOR stream and stores summaries in TimescaleDB.
   collector:
     build: *app-build
@@ -69,3 +98,4 @@ volumes:
   central-timescaledb-data:
   central-nats-data:
   site-1-outbox:
+  site-fault-outbox:
